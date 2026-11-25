@@ -4,7 +4,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebglAddon } from "@xterm/addon-webgl";
 import { loadConfig } from "./config";
 import { crystalBlue } from "./theme";
 import { createBeat } from "./beat";
@@ -13,8 +12,9 @@ import { PtySession, type PtyExit } from "./pty";
 const DOUBLE_ESC_MS = 300;
 const RESIZE_DEBOUNCE_MS = 30;
 
-function loadWebgl(term: Terminal): void {
+async function loadWebgl(term: Terminal): Promise<void> {
   try {
+    const { WebglAddon } = await import("@xterm/addon-webgl");
     const webgl = new WebglAddon();
     webgl.onContextLoss(() => webgl.dispose());
     term.loadAddon(webgl);
@@ -40,7 +40,7 @@ async function boot(): Promise<void> {
     allowTransparency: true,
     cursorStyle: "block",
     cursorBlink: false,
-    scrollback: 5000,
+    scrollback: 2000,
     macOptionIsMeta: true,
     theme: crystalBlue,
   });
@@ -48,7 +48,7 @@ async function boot(): Promise<void> {
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(container);
-  loadWebgl(term);
+  if (config.renderer === "webgl") void loadWebgl(term);
   fit.fit();
 
   const session = new PtySession(term);
@@ -62,9 +62,9 @@ async function boot(): Promise<void> {
       if (e.timeStamp - lastEsc < DOUBLE_ESC_MS) {
         lastEsc = 0;
         void invoke("hide_window");
-      } else {
-        lastEsc = e.timeStamp;
+        return false;
       }
+      lastEsc = e.timeStamp;
     }
     return true;
   });

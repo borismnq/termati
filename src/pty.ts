@@ -9,6 +9,7 @@ export interface PtyExit {
 export class PtySession {
   private id: number | null = null;
   private generation = 0;
+  private spawning = false;
 
   constructor(private readonly term: Terminal) {}
 
@@ -19,6 +20,7 @@ export class PtySession {
   async spawn(): Promise<void> {
     const gen = ++this.generation;
     this.id = null;
+    this.spawning = true;
     const onData = new Channel<string>();
     onData.onmessage = (chunk) => {
       if (gen === this.generation) this.term.write(chunk);
@@ -37,12 +39,19 @@ export class PtySession {
       // The grid may have been resized while the spawn was in flight.
       void this.resize(this.term.cols, this.term.rows);
     } catch (err) {
-      this.term.write(`\r\n\x1b[31m[ summon failed: ${String(err)} ]\x1b[0m\r\n`);
+      this.term.write(
+        `\r\n\x1b[31m[ summon failed: ${String(err)} - press any key to retry ]\x1b[0m\r\n`,
+      );
+    } finally {
+      if (gen === this.generation) this.spawning = false;
     }
   }
 
   write(data: string): void {
-    if (this.id === null) return;
+    if (this.id === null) {
+      if (!this.spawning) void this.spawn();
+      return;
+    }
     void invoke("pty_write", { id: this.id, data }).catch((err) =>
       console.error("pty_write failed", err),
     );

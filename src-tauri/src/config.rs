@@ -10,6 +10,7 @@ font_size = 15           # 8..=40
 opacity = 0.96           # 0.3..=1.0, background opacity
 # shell = "/bin/zsh"     # optional, defaults to $SHELL then /bin/zsh
 beat_bpm = 90            # cursor blink tempo, 0 disables blinking
+renderer = "dom"         # "dom" (lighter on RAM) or "webgl" (faster for heavy output, ~130MB more RAM)
 "#;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,6 +22,7 @@ pub struct Config {
     pub opacity: f32,
     pub shell: Option<String>,
     pub beat_bpm: u16,
+    pub renderer: String,
 }
 
 impl Default for Config {
@@ -32,6 +34,7 @@ impl Default for Config {
             opacity: 0.96,
             shell: None,
             beat_bpm: 90,
+            renderer: "dom".into(),
         }
     }
 }
@@ -109,6 +112,9 @@ pub fn parse(text: &str) -> Config {
     if let Some(v) = int("beat_bpm") {
         cfg.beat_bpm = v.clamp(0, u16::MAX as i64) as u16;
     }
+    if let Some(v @ ("dom" | "webgl")) = table.get("renderer").and_then(toml::Value::as_str) {
+        cfg.renderer = v.to_string();
+    }
     cfg
 }
 
@@ -131,6 +137,13 @@ mod tests {
         assert_eq!(cfg.opacity, def.opacity);
         assert_eq!(cfg.shell, None);
         assert_eq!(cfg.beat_bpm, def.beat_bpm);
+        assert_eq!(cfg.renderer, def.renderer);
+    }
+
+    #[test]
+    fn renderer_accepts_only_known_values() {
+        assert_eq!(parse("renderer = \"webgl\"").renderer, "webgl");
+        assert_eq!(parse("renderer = \"vulkan\"").renderer, "dom");
     }
 
     #[test]

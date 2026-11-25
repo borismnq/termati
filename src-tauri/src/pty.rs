@@ -42,7 +42,10 @@ impl PtyState {
     }
 
     fn remove(&self, id: u32) -> Option<Session> {
-        self.sessions.lock().ok()?.remove(&id)
+        self.sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&id)
     }
 }
 
@@ -185,7 +188,10 @@ pub fn pty_spawn(
         .name(format!("pty-{id}-waiter"))
         .spawn(move || {
             let code = child.wait().ok().map(|status| status.exit_code());
-            app.state::<PtyState>().remove(id);
+            // A session already removed by pty_kill was ended on purpose: no exit event.
+            if app.state::<PtyState>().remove(id).is_none() {
+                return;
+            }
             if let Err(e) = app.emit(EXIT_EVENT, PtyExit { id, code }) {
                 eprintln!("termati: failed to emit pty exit for {id}: {e}");
             }

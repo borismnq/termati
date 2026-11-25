@@ -7,6 +7,7 @@ export interface Config {
   opacity: number;
   shell: string | null;
   beat_bpm: number;
+  renderer: "dom" | "webgl";
 }
 
 const DEFAULTS: Config = {
@@ -16,6 +17,7 @@ const DEFAULTS: Config = {
   opacity: 0.96,
   shell: null,
   beat_bpm: 90,
+  renderer: "dom",
 };
 
 export async function loadConfig(): Promise<Config> {

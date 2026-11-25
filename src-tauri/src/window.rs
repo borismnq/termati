@@ -5,14 +5,34 @@ use tauri::{
     WindowEvent,
 };
 
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 use crate::config::Config;
 
 const MAIN: &str = "main";
 const MENU_TOGGLE: &str = "toggle";
 const MENU_QUIT: &str = "quit";
 
+/// macOS can report a transient focus loss while an accessory app is being activated.
+const SHOW_BLUR_GRACE: Duration = Duration::from_millis(250);
+
 pub struct WindowPrefs {
     pub height_percent: u8,
+    shown_at: Mutex<Option<Instant>>,
+}
+
+impl WindowPrefs {
+    fn mark_shown(&self) {
+        *self.shown_at.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+    }
+
+    fn in_show_grace(&self) -> bool {
+        self.shown_at
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_some_and(|t| t.elapsed() < SHOW_BLUR_GRACE)
+    }
 }
 
 pub fn setup(app: &mut App, cfg: &Config) -> tauri::Result<()> {
@@ -21,6 +41,7 @@ pub fn setup(app: &mut App, cfg: &Config) -> tauri::Result<()> {
 
     app.manage(WindowPrefs {
         height_percent: cfg.height_percent,
+        shown_at: Mutex::new(None),
     });
 
     let toggle_item = MenuItem::with_id(app, MENU_TOGGLE, "Show / Hide", true, None::<&str>)?;
@@ -50,7 +71,12 @@ pub fn setup(app: &mut App, cfg: &Config) -> tauri::Result<()> {
         let handle = app.handle().clone();
         window.on_window_event(move |event| {
             if let WindowEvent::Focused(false) = event {
-                hide(&handle);
+                let in_grace = handle
+                    .try_state::<WindowPrefs>()
+                    .is_some_and(|p| p.in_show_grace());
+                if !in_grace {
+                    hide(&handle);
+                }
             }
         });
     } else {
@@ -91,11 +117,16 @@ fn show(app: &AppHandle, window: &WebviewWindow) {
         let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
     }
 
+    if let Some(prefs) = app.try_state::<WindowPrefs>() {
+        prefs.mark_shown();
+    }
     #[cfg(target_os = "macos")]
     let _ = app.show();
     let _ = window.show();
     let _ = window.set_focus();
-    let _ = app.emit("termati://shown", ());
+    if window.is_visible().unwrap_or(false) {
+        let _ = app.emit("termati://shown", ());
+    }
 }
 
 fn hide(app: &AppHandle) {

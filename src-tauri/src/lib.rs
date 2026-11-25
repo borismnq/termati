@@ -23,6 +23,13 @@ pub fn run() {
             hotkey::register(app.handle(), &cfg.hotkey);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Termati");
+        .build(tauri::generate_context!())
+        .expect("error while building Termati")
+        .run(|app, event| {
+            if let tauri::RunEvent::Ready = event {
+                if std::env::args().any(|a| a == "--show") {
+                    window::toggle(app);
+                }
+            }
+        });
 }

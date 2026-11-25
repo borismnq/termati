@@ -14,11 +14,12 @@ font_size = 15           # 8..=40
 opacity = 0.96           # 0.3..=1.0, background opacity
 # shell = "/bin/zsh"     # optional, defaults to $SHELL then /bin/zsh
 beat_bpm = 90            # cursor blink tempo, 0 disables blinking
+renderer = "dom"         # "dom" (lighter on RAM) or "webgl" (faster for heavy output, ~130MB more RAM)
 ```
 
 Rust:
 ```rust
-pub struct Config { hotkey: String, height_percent: u8, font_size: u16, opacity: f32, shell: Option<String>, beat_bpm: u16 }
+pub struct Config { hotkey: String, height_percent: u8, font_size: u16, opacity: f32, shell: Option<String>, beat_bpm: u16, renderer: String }
 pub struct ConfigState(pub Config);           // managed state
 pub fn load() -> Config;                       // read or create file, clamp values
 #[tauri::command] fn get_config() -> Config;  // serialized with snake_case keys
@@ -51,6 +52,9 @@ pub fn register(app: &AppHandle, hotkey: &str);                         // inval
 - Show: position the window at the top of the monitor under the mouse cursor, full width, `height_percent` of its height, then show + focus.
 - Hide: on hotkey again, on `hide_window`, and when the window loses focus.
 - No Dock icon (`ActivationPolicy::Accessory`). Tray icon with menu items "Show / Hide" and "Quit Termati".
+- Focus loss within 250ms of a show is ignored (macOS reports transient blurs while activating an accessory app).
+- Launching with `--show` (e.g. `open Termati.app --args --show`) shows the window once the event loop is ready.
+- `termati://pty-exit` is only emitted when the shell ends on its own, never after `pty_kill`.
 
 Events emitted to the UI:
 | Event | Payload | When |

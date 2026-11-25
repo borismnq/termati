@@ -1,14 +1,132 @@
-// Stub: implemented by the Window agent against docs/contracts.md.
-use tauri::{App, AppHandle};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{
+    App, AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow,
+    WindowEvent,
+};
 
 use crate::config::Config;
 
-pub fn setup(_app: &mut App, _cfg: &Config) -> tauri::Result<()> {
+const MAIN: &str = "main";
+const MENU_TOGGLE: &str = "toggle";
+const MENU_QUIT: &str = "quit";
+
+pub struct WindowPrefs {
+    pub height_percent: u8,
+}
+
+pub fn setup(app: &mut App, cfg: &Config) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+    app.manage(WindowPrefs {
+        height_percent: cfg.height_percent,
+    });
+
+    let toggle_item = MenuItem::with_id(app, MENU_TOGGLE, "Show / Hide", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, MENU_QUIT, "Quit Termati", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&toggle_item, &quit_item])?;
+
+    let mut tray = TrayIconBuilder::with_id("termati")
+        .tooltip("Termati")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            MENU_TOGGLE => toggle(app),
+            MENU_QUIT => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.hide();
+        #[cfg(target_os = "macos")]
+        if let Err(e) = window.set_visible_on_all_workspaces(true) {
+            eprintln!("termati: could not make window visible on all spaces: {e}");
+        }
+        let handle = app.handle().clone();
+        window.on_window_event(move |event| {
+            if let WindowEvent::Focused(false) = event {
+                hide(&handle);
+            }
+        });
+    } else {
+        eprintln!("termati: main window not found");
+    }
+
     Ok(())
 }
 
-#[allow(dead_code)]
-pub fn toggle(_app: &AppHandle) {}
+pub fn toggle(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        hide(app);
+    } else {
+        show(app, &window);
+    }
+}
 
 #[tauri::command]
-pub fn hide_window(_app: AppHandle) {}
+pub fn hide_window(app: AppHandle) {
+    hide(&app);
+}
+
+fn show(app: &AppHandle, window: &WebviewWindow) {
+    if let Some(monitor) =
+        monitor_under_cursor(app).or_else(|| window.current_monitor().ok().flatten())
+    {
+        let height_percent = app
+            .try_state::<WindowPrefs>()
+            .map_or(45, |p| p.height_percent)
+            .clamp(20, 100) as u32;
+        let pos = monitor.position();
+        let size = monitor.size();
+        let height = size.height * height_percent / 100;
+        let _ = window.set_size(PhysicalSize::new(size.width, height));
+        let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
+    }
+
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = app.emit("termati://shown", ());
+}
+
+fn hide(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(false) {
+        return;
+    }
+    let _ = app.emit("termati://hidden", ());
+    let _ = window.hide();
+    // Hiding the app hands focus back to whatever app was active before the dropdown.
+    #[cfg(target_os = "macos")]
+    let _ = app.hide();
+}
+
+fn monitor_under_cursor(app: &AppHandle) -> Option<Monitor> {
+    let cursor = app.cursor_position().ok();
+    if let (Some(cursor), Ok(monitors)) = (cursor, app.available_monitors()) {
+        let hit = monitors.into_iter().find(|m| {
+            let pos = m.position();
+            let size = m.size();
+            let (x, y) = (pos.x as f64, pos.y as f64);
+            cursor.x >= x
+                && cursor.x < x + size.width as f64
+                && cursor.y >= y
+                && cursor.y < y + size.height as f64
+        });
+        if hit.is_some() {
+            return hit;
+        }
+    }
+    app.primary_monitor().ok().flatten()
+}

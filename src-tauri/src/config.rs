@@ -14,6 +14,7 @@ beat_bpm = 90            # cursor blink tempo, 0 disables blinking
 renderer = "dom"         # "dom" (lighter on RAM) or "webgl" (faster for heavy output, ~130MB more RAM)
 theme = "crystal-blue"   # crystal-blue | midnight-moogle | boom-bap | matrix (any [a-z0-9-]{1,32})
 intro = "once"           # "once" (first launch only) | "always" | "never"
+intro_style = "awakening" # awakening (A) | boot (B) | beat (C) — which intro animation to play
 crt = false              # scanline overlay
 "#;
 
@@ -29,6 +30,7 @@ pub struct Config {
     pub renderer: String,
     pub theme: String,
     pub intro: String,
+    pub intro_style: String,
     pub crt: bool,
 }
 
@@ -44,9 +46,25 @@ impl Default for Config {
             renderer: "dom".into(),
             theme: "crystal-blue".into(),
             intro: "once".into(),
+            intro_style: "awakening".into(),
             crt: false,
         }
     }
+}
+
+fn valid_intro_style(name: &str) -> bool {
+    matches!(
+        name,
+        "awakening"
+            | "boot"
+            | "beat"
+            | "a"
+            | "b"
+            | "c"
+            | "crystal-awakening"
+            | "boot-sequence"
+            | "beat-opening"
+    )
 }
 
 fn intro_pending_at(intro: &str, marker: Option<&Path>) -> bool {
@@ -298,6 +316,11 @@ pub fn parse(text: &str) -> Config {
     {
         cfg.intro = v.to_string();
     }
+    if let Some(v) = table.get("intro_style").and_then(toml::Value::as_str) {
+        if valid_intro_style(v) {
+            cfg.intro_style = v.to_string();
+        }
+    }
     if let Some(v) = table.get("crt").and_then(toml::Value::as_bool) {
         cfg.crt = v;
     }
@@ -326,6 +349,7 @@ mod tests {
         assert_eq!(cfg.renderer, def.renderer);
         assert_eq!(cfg.theme, def.theme);
         assert_eq!(cfg.intro, def.intro);
+        assert_eq!(cfg.intro_style, def.intro_style);
         assert_eq!(cfg.crt, def.crt);
     }
 
@@ -509,6 +533,20 @@ mod tests {
     fn renderer_accepts_only_known_values() {
         assert_eq!(parse("renderer = \"webgl\"").renderer, "webgl");
         assert_eq!(parse("renderer = \"vulkan\"").renderer, "dom");
+    }
+
+    #[test]
+    fn intro_style_accepts_aliases() {
+        assert_eq!(parse("intro_style = \"boot\"").intro_style, "boot");
+        assert_eq!(parse("intro_style = \"c\"").intro_style, "c");
+        assert_eq!(
+            parse("intro_style = \"beat-opening\"").intro_style,
+            "beat-opening"
+        );
+        assert_eq!(
+            parse("intro_style = \"unknown\"").intro_style,
+            "awakening"
+        );
     }
 
     #[test]

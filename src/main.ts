@@ -165,7 +165,11 @@ async function boot(): Promise<void> {
   introActive = true;
   try {
     const { bg, surface, accent, cyan, ice, fg, muted } = themes[crystalId].palette;
-    await playIntro(panel, { bg, surface, accent, cyan, ice, fg, muted });
+    await playIntro(
+      panel,
+      { bg, surface, accent, cyan, ice, fg, muted },
+      config.intro_style,
+    );
     await invoke("mark_intro_seen").catch(() => undefined);
   } catch (err) {
     console.warn("intro failed", err);

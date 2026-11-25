@@ -1,4 +1,7 @@
-// Stub: replaced by the winning intro design (see docs/contracts.md, "Intro").
+import { play as playAwakening } from "./intros/awakening";
+import { play as playBoot } from "./intros/boot";
+import { play as playBeat } from "./intros/beat";
+
 export interface IntroPalette {
   bg: string;
   surface: string;
@@ -9,7 +12,36 @@ export interface IntroPalette {
   muted: string;
 }
 
-export function playIntro(root: HTMLElement, _palette: IntroPalette): Promise<void> {
-  void root;
-  return Promise.resolve();
+/** Which first-launch intro to play. Aliases a/b/c also accepted in config. */
+export type IntroStyle = "awakening" | "boot" | "beat";
+
+const ALIASES: Record<string, IntroStyle> = {
+  awakening: "awakening",
+  boot: "boot",
+  beat: "beat",
+  a: "awakening",
+  b: "boot",
+  c: "beat",
+  "crystal-awakening": "awakening",
+  "boot-sequence": "boot",
+  "beat-opening": "beat",
+};
+
+export function resolveIntroStyle(raw: string | null | undefined): IntroStyle {
+  return ALIASES[(raw ?? "").trim().toLowerCase()] ?? "awakening";
+}
+
+export function playIntro(
+  root: HTMLElement,
+  palette: IntroPalette,
+  style: string = "awakening",
+): Promise<void> {
+  switch (resolveIntroStyle(style)) {
+    case "boot":
+      return playBoot(root, palette);
+    case "beat":
+      return playBeat(root, palette);
+    case "awakening":
+      return playAwakening(root, palette);
+  }
 }

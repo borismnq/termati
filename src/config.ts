@@ -10,6 +10,7 @@ export interface Config {
   renderer: "dom" | "webgl";
   theme: string;
   intro: "once" | "always" | "never";
+  intro_style: string;
   crt: boolean;
 }
 
@@ -23,6 +24,7 @@ const DEFAULTS: Config = {
   renderer: "dom",
   theme: "crystal-blue",
   intro: "once",
+  intro_style: "awakening",
   crt: false,
 };
 

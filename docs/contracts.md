@@ -25,6 +25,36 @@ pub fn load() -> Config;                       // read or create file, clamp val
 #[tauri::command] fn get_config() -> Config;  // serialized with snake_case keys
 ```
 
+## Phase 2 additions: Crystals (themes), CRT, Intro
+
+Config (also in `config.toml`, clamped/validated like the rest):
+```toml
+theme = "crystal-blue"   # crystal-blue | midnight-moogle | boom-bap | matrix (any [a-z0-9-]{1,32}; UI falls back to crystal-blue if unknown)
+intro = "once"           # "once" (first launch only) | "always" | "never"
+crt = false              # scanline overlay
+```
+`Config` gains `theme: String`, `intro: String` ("once"|"always"|"never", invalid -> "once"), `crt: bool`. TS `Config` mirrors them.
+
+Rust commands (all in `config.rs`, already registered in `lib.rs`):
+| Command | Args | Returns | Behaviour |
+| --- | --- | --- | --- |
+| `intro_should_play` | none | `bool` | `always` -> true, `never` -> false, `once` -> true while the marker file is missing |
+| `mark_intro_seen` | none | `void` | creates marker `$HOME/.config/termati/.intro_seen` (idempotent) |
+| `set_theme` | `{ name: string }` | `void` | validates `[a-z0-9-]{1,32}`, rewrites the `theme = ...` line of config.toml in place (append if missing), keeping all comments and other lines. Errors -> `Err(String)` |
+| `set_crt` | `{ enabled: boolean }` | `void` | same for the `crt = ...` line |
+
+`pub fn intro_pending(cfg: &Config) -> bool` is the same decision without `State`; `lib.rs` uses it to show the window automatically at the first launch.
+The in-memory `ConfigState` is NOT updated by these commands: the UI is the source of truth for the live theme and re-reads nothing; the file only persists it for the next launch.
+
+UI:
+- `src/themes.ts`: registry `themes: Record<string, Crystal>`; a `Crystal` has `name` (display), `xterm: ITheme`, `cursorOff: ITheme`, `palette` (bg, surface, accent, cyan, ice, fg, muted, panelFrom, panelTo, border, glow) applied as CSS custom properties on `#panel`.
+- Crystals menu: `Cmd+Shift+C` (or `Ctrl+Shift+C`) opens a Final Fantasy style menu overlay listing the crystals plus a `CRT` toggle; Up/Down moves (live preview), Enter confirms and calls `set_theme`/`set_crt`, Esc cancels and restores the previous theme. Keys never reach the shell while the menu is open.
+- Intro: `playIntro(root, palette): Promise<void>` in `src/intro.ts`. Called by `main.ts` after the terminal is ready when `intro_should_play` is true and the window is shown; then `mark_intro_seen`. Rules for any intro implementation:
+  - Mounts a full-size overlay inside `root` (the `#panel`), removes it when done, resolves the promise. Skippable with any key or click (resolves immediately, no leftovers). Total length 3.0-4.5s.
+  - Canvas 2D / CSS only, driven by `requestAnimationFrame` while playing; no timers or listeners left after it resolves; no network, no new dependencies.
+  - Uses only the palette passed in and the bundled fonts `Press Start 2P` / `Departure Mono`. Respects `prefers-reduced-motion` (shortened static version, under 1s).
+  - Tone: pixel crystal forming out of blue sparks, a hint of Final Fantasy menu / victory-fanfare feel and a boom-bap beat (90 BPM, a visual pulse on each beat); ends by revealing the shell prompt (fade out of the overlay), title "TERMATI" in Press Start 2P.
+
 ## PTY - `src-tauri/src/pty.rs`
 
 | Command | Args (JS, camelCase) | Returns |

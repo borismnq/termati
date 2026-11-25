@@ -5,6 +5,7 @@ mod window;
 
 pub fn run() {
     let cfg = config::load();
+    let show_on_ready = config::intro_pending(&cfg);
 
     tauri::Builder::default()
         .plugin(hotkey::plugin())
@@ -12,6 +13,10 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .invoke_handler(tauri::generate_handler![
             config::get_config,
+            config::intro_should_play,
+            config::mark_intro_seen,
+            config::set_theme,
+            config::set_crt,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
@@ -27,7 +32,7 @@ pub fn run() {
         .expect("error while building Termati")
         .run(|app, event| {
             if let tauri::RunEvent::Ready = event {
-                if std::env::args().any(|a| a == "--show") {
+                if show_on_ready || std::env::args().any(|a| a == "--show") {
                     window::toggle(app);
                 }
             }

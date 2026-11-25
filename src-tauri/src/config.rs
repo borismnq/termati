@@ -23,6 +23,9 @@ pub struct Config {
     pub shell: Option<String>,
     pub beat_bpm: u16,
     pub renderer: String,
+    pub theme: String,
+    pub intro: String,
+    pub crt: bool,
 }
 
 impl Default for Config {
@@ -35,8 +38,36 @@ impl Default for Config {
             shell: None,
             beat_bpm: 90,
             renderer: "dom".into(),
+            theme: "crystal-blue".into(),
+            intro: "once".into(),
+            crt: false,
         }
     }
+}
+
+// Phase 2 stubs: implemented by the Rust Core agent against docs/contracts.md.
+pub fn intro_pending(_cfg: &Config) -> bool {
+    false
+}
+
+#[tauri::command]
+pub fn intro_should_play(_state: tauri::State<'_, ConfigState>) -> bool {
+    false
+}
+
+#[tauri::command]
+pub fn mark_intro_seen() -> Result<(), String> {
+    Err("not implemented".into())
+}
+
+#[tauri::command]
+pub fn set_theme(_name: String) -> Result<(), String> {
+    Err("not implemented".into())
+}
+
+#[tauri::command]
+pub fn set_crt(_enabled: bool) -> Result<(), String> {
+    Err("not implemented".into())
 }
 
 pub struct ConfigState(pub Config);

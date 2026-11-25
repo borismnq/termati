@@ -9,7 +9,7 @@ export default defineConfig({
   },
   build: {
     target: "safari16",
-    minify: "esbuild",
+    minify: "oxc",
     sourcemap: false,
   },
 });

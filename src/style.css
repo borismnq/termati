@@ -1,6 +1,114 @@
+@font-face {
+  font-family: "Departure Mono";
+  src: url("./assets/fonts/DepartureMono-Regular.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("./assets/fonts/PressStart2P-Regular.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --bg: #070b1a;
+  --surface: #0d1530;
+  --accent: #3b82f6;
+  --cyan: #5cc8ff;
+  --ice: #e0f2ff;
+  --fg: #c9d6ff;
+  --muted: #5b6b99;
+}
+
 html,
 body {
   margin: 0;
+  width: 100%;
   height: 100%;
+  overflow: hidden;
   background: transparent;
+}
+
+#panel {
+  --opacity: 0.96;
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  background: linear-gradient(
+    to bottom,
+    rgba(13, 21, 48, var(--opacity)),
+    rgba(7, 11, 26, var(--opacity))
+  );
+  border-bottom: 2px solid var(--accent);
+  box-shadow:
+    0 0 18px rgba(92, 200, 255, 0.45),
+    inset 0 -10px 18px -12px rgba(92, 200, 255, 0.45);
+  will-change: transform;
+}
+
+#panel.is-shown {
+  animation: slide-down 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slide-down {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #panel.is-shown {
+    animation: none;
+  }
+}
+
+#terminal {
+  width: 100%;
+  height: 100%;
+}
+
+#badge {
+  position: absolute;
+  top: 2px;
+  right: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  line-height: 8px;
+  letter-spacing: 1px;
+  color: var(--muted);
+  opacity: 0.8;
+  pointer-events: none;
+  user-select: none;
+}
+
+#badge svg {
+  width: 5px;
+  height: 7px;
+}
+
+.xterm .xterm-viewport,
+.xterm .xterm-screen {
+  background-color: transparent;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 6px !important;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  left: 0 !important;
+  width: 6px !important;
+  border-radius: 3px;
 }

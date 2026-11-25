@@ -30,7 +30,7 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building Termati")
-        .run(|app, event| {
+        .run(move |app, event| {
             if let tauri::RunEvent::Ready = event {
                 if show_on_ready || std::env::args().any(|a| a == "--show") {
                     window::toggle(app);

@@ -35,13 +35,14 @@ export function playIntro(
   root: HTMLElement,
   palette: IntroPalette,
   style: string = "boot",
+  signal?: AbortSignal,
 ): Promise<void> {
   switch (resolveIntroStyle(style)) {
     case "boot":
-      return playBoot(root, palette);
+      return playBoot(root, palette, signal);
     case "beat":
-      return playBeat(root, palette);
+      return playBeat(root, palette, signal);
     case "awakening":
-      return playAwakening(root, palette);
+      return playAwakening(root, palette, signal);
   }
 }

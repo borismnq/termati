@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_FILE: &str = r#"# Termati - Save Point
-hotkey = "Alt+Space"     # any accelerator accepted by tauri-plugin-global-shortcut, e.g. "F12", "Cmd+Shift+T"
+hotkey = "F12"           # any accelerator accepted by tauri-plugin-global-shortcut, e.g. "F12", "Cmd+Shift+T"
 height_percent = 45      # 20..=100, percent of the screen height
 font_size = 15           # 8..=40
 opacity = 0.96           # 0.3..=1.0, background opacity
@@ -13,7 +13,7 @@ opacity = 0.96           # 0.3..=1.0, background opacity
 beat_bpm = 90            # cursor blink tempo, 0 disables blinking
 renderer = "dom"         # "dom" (lighter on RAM) or "webgl" (faster for heavy output, ~130MB more RAM)
 theme = "crystal-blue"   # crystal-blue | midnight-moogle | boom-bap | matrix (any [a-z0-9-]{1,32})
-intro = "once"           # "once" (first launch only) | "always" | "never"
+intro = "always"         # "once" (first launch only) | "always" | "never"
 intro_style = "boot"     # awakening (A) | boot (B) | beat (C) — which intro animation to play
 crt = false              # scanline overlay
 "#;
@@ -37,7 +37,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            hotkey: "Alt+Space".into(),
+            hotkey: "F12".into(),
             height_percent: 45,
             font_size: 15,
             opacity: 0.96,
@@ -45,7 +45,7 @@ impl Default for Config {
             beat_bpm: 90,
             renderer: "dom".into(),
             theme: "crystal-blue".into(),
-            intro: "once".into(),
+            intro: "always".into(),
             intro_style: "boot".into(),
             crt: false,
         }
@@ -379,8 +379,8 @@ mod tests {
                 .len(),
             32
         );
-        assert_eq!(parse("intro = \"sometimes\"").intro, "once");
-        assert_eq!(parse("intro = true").intro, "once");
+        assert_eq!(parse("intro = \"sometimes\"").intro, "always");
+        assert_eq!(parse("intro = true").intro, "always");
         assert!(!parse("crt = \"yes\"").crt);
         assert!(!parse("crt = 1").crt);
     }
@@ -470,7 +470,7 @@ mod tests {
         assert!(text.starts_with("# Save Point") || text.starts_with("# Termati"));
         let cfg = parse(&text);
         assert_eq!(cfg.theme, "matrix");
-        assert_eq!(cfg.hotkey, "Alt+Space");
+        assert_eq!(cfg.hotkey, "F12");
         set_line_at(&path, "crt", "true").unwrap();
         assert!(parse(&fs::read_to_string(&path).unwrap()).crt);
         let leftovers = fs::read_dir(&dir).unwrap().count();
@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(cfg.font_size, 8);
         assert_eq!(cfg.opacity, 0.3);
         assert_eq!(cfg.shell.as_deref(), Some("/bin/bash"));
-        assert_eq!(cfg.hotkey, "Alt+Space");
+        assert_eq!(cfg.hotkey, "F12");
         assert_eq!(cfg.beat_bpm, 90);
     }
 

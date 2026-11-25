@@ -29,6 +29,8 @@ Do not edit files you do not own. If you need a change in a shared file (for exa
 - Panels use a Final Fantasy menu-style blue gradient (`#1e3a8a` to `#0b1640`) with a thin light pixel border.
 - Terminal font: `Departure Mono`. Display/titles font: `Press Start 2P`. Both bundled under `src/assets/fonts/`, never loaded from the network.
 - Cursor blinks on the beat (`beat_bpm` in config, default 90 - boom bap).
+- Default Save Point: `hotkey = "F12"`, `intro = "always"`, `intro_style = "boot"` (Boot Sequence, holds on Start until Enter).
+- Crystals menu: `Cmd+Shift+C`. Themes: crystal-blue, midnight-moogle, boom-bap, matrix. Optional CRT scanlines.
 - Themed vocabulary for future features: processes = Bestiary, ports = Gates, AI = Summon, themes = Crystals, config = Save Point.
 
 ## Conventions

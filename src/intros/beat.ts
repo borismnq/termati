@@ -178,7 +178,11 @@ interface Sprite {
   h: number;
 }
 
-export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
+export function play(
+  root: HTMLElement,
+  palette: IntroPalette,
+  signal?: AbortSignal,
+): Promise<void> {
   const bg = hex(palette.bg, 0x070b1a);
   const surface = hex(palette.surface, 0x0d1530);
   const accent = hex(palette.accent, 0x3b82f6);
@@ -768,18 +772,7 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
     const ro = new ResizeObserver(() => (dirty = true));
     ro.observe(root);
 
-    const finish = () => {
-      if (done) return;
-      done = true;
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-      window.removeEventListener("keydown", onKey, true);
-      overlay.removeEventListener("pointerdown", onPointer);
-      overlay.remove();
-      if (restorePosition !== null) root.style.position = restorePosition;
-      sprites.clear();
-      resolve();
-    };
+    const onAbort = () => finish();
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -787,10 +780,31 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
     };
     const onPointer = (e: PointerEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       finish();
     };
+    function finish() {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("keydown", onKey, true);
+      overlay.removeEventListener("pointerdown", onPointer);
+      signal?.removeEventListener("abort", onAbort);
+      overlay.remove();
+      if (restorePosition !== null) root.style.position = restorePosition;
+      sprites.clear();
+      resolve();
+    }
     window.addEventListener("keydown", onKey, true);
     overlay.addEventListener("pointerdown", onPointer);
+    if (signal) {
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
 
     const frame = (ts: number) => {
       if (done) return;

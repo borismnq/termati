@@ -15,7 +15,7 @@ export interface Config {
 }
 
 const DEFAULTS: Config = {
-  hotkey: "Alt+Space",
+  hotkey: "F12",
   height_percent: 45,
   font_size: 15,
   opacity: 0.96,
@@ -23,7 +23,7 @@ const DEFAULTS: Config = {
   beat_bpm: 90,
   renderer: "dom",
   theme: "crystal-blue",
-  intro: "once",
+  intro: "always",
   intro_style: "boot",
   crt: false,
 };

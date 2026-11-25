@@ -290,7 +290,11 @@ function renderFrame(
   drawTitle(context, palette, width, height, elapsed);
 }
 
-export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
+export function play(
+  root: HTMLElement,
+  palette: IntroPalette,
+  signal?: AbortSignal,
+): Promise<void> {
   return new Promise((resolve) => {
     const overlay = document.createElement("div");
     const canvas = document.createElement("canvas");
@@ -329,15 +333,28 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
     let finished = false;
     let startTime = 0;
 
-    const finish = (): void => {
+    const onAbort = () => finish();
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
+    const onPointer = (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
+
+    function finish(): void {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(animationFrame);
-      window.removeEventListener("keydown", finish, true);
-      overlay.removeEventListener("pointerdown", finish);
+      window.removeEventListener("keydown", onKey, true);
+      overlay.removeEventListener("pointerdown", onPointer);
+      signal?.removeEventListener("abort", onAbort);
       overlay.remove();
       resolve();
-    };
+    }
 
     const resize = (): { width: number; height: number } => {
       const dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -401,8 +418,15 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
       animationFrame = requestAnimationFrame(draw);
     };
 
-    window.addEventListener("keydown", finish, true);
-    overlay.addEventListener("pointerdown", finish);
+    window.addEventListener("keydown", onKey, true);
+    overlay.addEventListener("pointerdown", onPointer);
+    if (signal) {
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
     animationFrame = requestAnimationFrame(draw);
   });
 }

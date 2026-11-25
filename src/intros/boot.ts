@@ -540,7 +540,11 @@ function computeLayout(cssW: number, cssH: number) {
   return { px, vw, vh };
 }
 
-export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
+export function play(
+  root: HTMLElement,
+  palette: IntroPalette,
+  signal?: AbortSignal,
+): Promise<void> {
   // Non-blocking font warm-up in case caller only preloaded Departure Mono
   if (document.fonts && typeof document.fonts.load === "function") {
     void document.fonts.load('16px "Press Start 2P"').catch(() => []);
@@ -625,7 +629,9 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
 
     const onWindowResize = () => syncSize();
 
-    const finish = () => {
+    const onAbort = () => finish();
+
+    function finish() {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(rafId);
@@ -633,9 +639,10 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
       window.removeEventListener("resize", onWindowResize);
       window.removeEventListener("keydown", onKeyDown, true);
       overlay.removeEventListener("pointerdown", onPointerDown);
+      signal?.removeEventListener("abort", onAbort);
       overlay.remove();
       resolve();
-    };
+    }
 
     const beginExit = () => {
       if (phase !== "hold") return;
@@ -670,6 +677,13 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
     window.addEventListener("resize", onWindowResize);
     window.addEventListener("keydown", onKeyDown, true);
     overlay.addEventListener("pointerdown", onPointerDown);
+    if (signal) {
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
 
     const startTime = performance.now();
 

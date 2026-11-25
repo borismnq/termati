@@ -125,6 +125,7 @@ async function boot(): Promise<void> {
   let shown = false;
   let onFirstShown: () => void = () => {};
   const firstShown = new Promise<void>((resolve) => (onFirstShown = resolve));
+  let introAbort: AbortController | null = null;
 
   const show = () => {
     shown = true;
@@ -142,6 +143,7 @@ async function boot(): Promise<void> {
       panel.classList.remove("is-shown");
       menu.cancel();
       beat.stop();
+      introAbort?.abort();
     }),
     listen<PtyExit>("termati://pty-exit", ({ payload }) => {
       if (payload.id !== session.currentId) return;
@@ -152,28 +154,35 @@ async function boot(): Promise<void> {
 
   await session.spawn();
 
-  if (document.hasFocus()) {
-    shown = true;
-    term.focus();
-    beat.start();
+  const shouldPlayIntro = await invoke<boolean>("intro_should_play").catch(() => false);
+  if (!shouldPlayIntro) {
+    if (document.hasFocus() || shown) {
+      term.focus();
+      beat.start();
+    }
+    return;
   }
 
-  const shouldPlayIntro = await invoke<boolean>("intro_should_play").catch(() => false);
-  if (!shouldPlayIntro) return;
+  // Wait for the real shown event so the slide-in and intro stay in sync.
   if (!shown) await firstShown;
 
   introActive = true;
+  introAbort = new AbortController();
   try {
     const { bg, surface, accent, cyan, ice, fg, muted } = themes[crystalId].palette;
     await playIntro(
       panel,
       { bg, surface, accent, cyan, ice, fg, muted },
       config.intro_style,
+      introAbort.signal,
     );
-    await invoke("mark_intro_seen").catch(() => undefined);
+    if (!introAbort.signal.aborted) {
+      await invoke("mark_intro_seen").catch(() => undefined);
+    }
   } catch (err) {
     console.warn("intro failed", err);
   } finally {
+    introAbort = null;
     introActive = false;
     term.focus();
   }

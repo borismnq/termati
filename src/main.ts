@@ -2,6 +2,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./style.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { loadConfig } from "./config";
@@ -152,6 +153,13 @@ async function boot(): Promise<void> {
     }),
   ]);
 
+  // First launch / --show can emit termati://shown before the webview has subscribed.
+  // Ask Rust to re-emit if already visible, and also sync from the live window API.
+  await invoke("frontend_ready").catch(() => undefined);
+  if (!shown && (await getCurrentWindow().isVisible().catch(() => false))) {
+    show();
+  }
+
   await session.spawn();
 
   const shouldPlayIntro = await invoke<boolean>("intro_should_play").catch(() => false);
@@ -163,7 +171,7 @@ async function boot(): Promise<void> {
     return;
   }
 
-  // Wait for the real shown event so the slide-in and intro stay in sync.
+  // Wait for show (event or the visibility catch-up above).
   if (!shown) await firstShown;
 
   introActive = true;

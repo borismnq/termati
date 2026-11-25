@@ -22,6 +22,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             window::hide_window,
+            window::frontend_ready,
         ])
         .setup(move |app| {
             window::setup(app, &cfg)?;

@@ -102,6 +102,18 @@ pub fn hide_window(app: AppHandle) {
     hide(&app);
 }
 
+/// Called once the webview has subscribed to events. Re-emits `termati://shown` if the
+/// window is already visible, covering the first-launch race where Ready-show fires too early.
+#[tauri::command]
+pub fn frontend_ready(app: AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        let _ = app.emit("termati://shown", ());
+    }
+}
+
 fn show(app: &AppHandle, window: &WebviewWindow) {
     if let Some(monitor) =
         monitor_under_cursor(app).or_else(|| window.current_monitor().ok().flatten())

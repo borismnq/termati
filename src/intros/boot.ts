@@ -50,6 +50,8 @@ const T_BEAT_5 = BEAT_SEC * 5; // 3.3333s (3rd beat of menu -> confirm!)
 const T_WIPE_START = 3.65;
 const T_TOTAL = 4.25;
 const T_REDUCED_TOTAL = 0.9;
+/** Script time where we freeze on the title/Start page until Enter. */
+const T_HOLD = T_WIPE_START;
 
 const BIOS_LINES: ReadonlyArray<{
   label: string;
@@ -610,6 +612,11 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
   return new Promise<void>((resolve) => {
     let finished = false;
     let rafId = 0;
+    // run → hold (title/Start page) → exit (wipe) → done
+    let phase: "run" | "hold" | "exit" = "run";
+    let holdWall0 = 0;
+    let exitWall0 = 0;
+    let showEnterHint = false;
 
     const ro = new ResizeObserver(() => {
       syncSize();
@@ -630,16 +637,33 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
       resolve();
     };
 
+    const beginExit = () => {
+      if (phase !== "hold") return;
+      phase = "exit";
+      showEnterHint = false;
+      exitWall0 = performance.now();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       e.preventDefault();
       e.stopPropagation();
+      if (phase === "hold") {
+        if (e.key === "Enter") beginExit();
+        else if (e.key === "Escape") finish();
+        return;
+      }
+      // During run/exit, any key skips the rest of the intro.
       finish();
     };
 
     const onPointerDown = (e: PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      if (phase === "hold") {
+        beginExit();
+        return;
+      }
       finish();
     };
 
@@ -1065,6 +1089,15 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
         mainCtx.fillText(">", chevronX + px, rowY + px);
         mainCtx.fillStyle = blinkOn ? colors.cyanCss : rgbaCss(colors.muted, 0.5);
         mainCtx.fillText(">", chevronX, rowY);
+
+        if (showEnterHint) {
+          const hintSize = Math.max(8, Math.round(px * 2.6));
+          mainCtx.font = `${hintSize}px "Departure Mono", monospace`;
+          mainCtx.textAlign = "center";
+          mainCtx.fillStyle = blinkOn ? colors.cyanCss : colors.mutedCss;
+          mainCtx.fillText("PRESS ENTER", Math.round(cssW / 2), Math.round(cssH - 14));
+          mainCtx.textAlign = "left";
+        }
       }
 
       mainCtx.restore();
@@ -1478,15 +1511,63 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
 
     const tick = () => {
       if (finished) return;
-      const elapsed = Math.max(0, (performance.now() - startTime) / 1000);
-      const totalDuration = reducedMotion ? T_REDUCED_TOTAL : T_TOTAL * PACE;
-      if (elapsed >= totalDuration) {
+      const now = performance.now();
+
+      if (reducedMotion) {
+        const elapsed = Math.max(0, (now - startTime) / 1000);
+        if (phase === "run") {
+          if (elapsed >= T_REDUCED_TOTAL * 0.7) {
+            phase = "hold";
+            showEnterHint = true;
+            holdWall0 = now;
+          }
+          renderFrame(Math.min(elapsed, T_REDUCED_TOTAL * 0.7));
+        } else if (phase === "hold") {
+          renderFrame(T_REDUCED_TOTAL * 0.7);
+        } else {
+          // Short fade-out after Enter
+          const fade = (now - exitWall0) / 1000;
+          if (fade >= 0.35) {
+            finish();
+            return;
+          }
+          renderFrame(T_REDUCED_TOTAL * 0.7 + fade);
+        }
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (phase === "run") {
+        const scriptT = Math.max(0, (now - startTime) / 1000) / PACE;
+        if (scriptT >= T_HOLD) {
+          phase = "hold";
+          showEnterHint = true;
+          holdWall0 = now;
+        } else {
+          renderFrame(scriptT);
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+      }
+
+      if (phase === "hold") {
+        // Keep the confirmed Start page alive with continuing beat pulses.
+        const span = Math.max(0.01, T_WIPE_START - T_BEAT_5);
+        const holdScript = ((now - holdWall0) / 1000) / PACE;
+        const tHold = T_BEAT_5 + (holdScript % span);
+        renderFrame(tHold);
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      // phase === "exit": play the wipe from T_WIPE_START → T_TOTAL
+      const wipeScript = ((now - exitWall0) / 1000) / PACE;
+      const t = T_WIPE_START + wipeScript;
+      if (t >= T_TOTAL) {
         finish();
         return;
       }
-      // Map wall-clock time into script time so the whole sequence runs a little slower.
-      const scriptT = reducedMotion ? elapsed : elapsed / PACE;
-      renderFrame(scriptT);
+      renderFrame(t);
       rafId = requestAnimationFrame(tick);
     };
 

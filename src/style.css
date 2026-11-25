@@ -22,6 +22,10 @@
   --ice: #e0f2ff;
   --fg: #c9d6ff;
   --muted: #5b6b99;
+  --panel-from: #1e3a8a;
+  --panel-to: #0b1640;
+  --border: #a9cbff;
+  --glow: rgba(92, 200, 255, 0.45);
 }
 
 html,
@@ -39,15 +43,22 @@ body {
   inset: 0;
   box-sizing: border-box;
   padding: 10px 14px;
-  background: linear-gradient(
-    to bottom,
-    rgba(13, 21, 48, var(--opacity)),
-    rgba(7, 11, 26, var(--opacity))
-  );
+  isolation: isolate;
   border-bottom: 2px solid var(--accent);
   box-shadow:
-    0 0 18px rgba(92, 200, 255, 0.45),
-    inset 0 -10px 18px -12px rgba(92, 200, 255, 0.45);
+    0 0 18px var(--glow),
+    inset 0 -10px 18px -12px var(--glow);
+}
+
+/* Separate layer so the background opacity never dims the text. */
+#panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to bottom, var(--surface), var(--bg));
+  opacity: var(--opacity);
+  pointer-events: none;
 }
 
 #panel.is-shown {
@@ -97,6 +108,40 @@ body {
   height: 7px;
 }
 
+#badge .gem-a {
+  fill: var(--accent);
+}
+
+#badge .gem-b {
+  fill: var(--cyan);
+}
+
+#badge .gem-c {
+  fill: var(--ice);
+}
+
+/* CRT: static scanlines + vignette, no animation. */
+#crt {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.4) 100%),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.22) 0,
+      rgba(0, 0, 0, 0.22) 1px,
+      transparent 1px,
+      transparent 2px
+    );
+}
+
+#panel.crt-on #crt {
+  display: block;
+}
+
 .xterm .xterm-viewport,
 .xterm .xterm-screen {
   background-color: transparent;
@@ -110,4 +155,127 @@ body {
   left: 0 !important;
   width: 6px !important;
   border-radius: 3px;
+}
+
+/* Crystals menu: Final Fantasy style window. */
+#crystals-menu {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 288px;
+  max-width: calc(100% - 24px);
+  padding: 12px 14px 10px;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(to bottom, var(--panel-from), var(--panel-to));
+  border: 2px solid var(--border);
+  box-shadow:
+    inset 0 0 0 2px var(--bg),
+    0 0 0 2px var(--bg),
+    0 6px 24px rgba(0, 0, 0, 0.55),
+    0 0 18px var(--glow);
+  font-family: "Press Start 2P", monospace;
+  color: var(--fg);
+  user-select: none;
+}
+
+#crystals-menu[hidden] {
+  display: none;
+}
+
+#crystals-menu.is-open {
+  animation: menu-in 80ms ease-out;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #crystals-menu.is-open {
+    animation: none;
+  }
+}
+
+#crystals-menu h2 {
+  margin: 0 0 10px;
+  font-size: 10px;
+  font-weight: normal;
+  line-height: 12px;
+  letter-spacing: 2px;
+  color: var(--ice);
+  text-shadow: 1px 1px 0 var(--bg);
+}
+
+#crystals-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#crystals-menu li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px 5px 20px;
+  font-size: 9px;
+  line-height: 12px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+#crystals-menu li.is-selected {
+  color: var(--ice);
+}
+
+#crystals-menu li.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  margin-top: -5px;
+  border-style: solid;
+  border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent var(--ice);
+}
+
+#crystals-menu .swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px var(--bg);
+}
+
+#crystals-menu .label {
+  flex: 1;
+}
+
+#crystals-menu .check {
+  color: var(--cyan);
+}
+
+#crystals-menu hr {
+  margin: 6px 0;
+  height: 0;
+  border: 0;
+  border-top: 2px dotted var(--border);
+  opacity: 0.4;
+}
+
+#crystals-menu .hint {
+  margin-top: 10px;
+  font-size: 7px;
+  line-height: 10px;
+  color: var(--muted);
+  text-align: center;
 }

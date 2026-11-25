@@ -1,14 +1,16 @@
 import type { Terminal } from "@xterm/xterm";
-import { crystalBlue, crystalBlueCursorOff } from "./theme";
+import type { Crystal } from "./themes";
 
 export interface Beat {
   start(): void;
   stop(): void;
   /** Show the cursor now and restart the beat phase, so typing feels immediate. */
   kick(): void;
+  /** Call after swapping the active crystal's theme onto the terminal: cursor is visible again. */
+  reset(): void;
 }
 
-export function createBeat(term: Terminal, bpm: number): Beat {
+export function createBeat(term: Terminal, bpm: number, getCrystal: () => Crystal): Beat {
   const halfBeat = bpm > 0 ? 60000 / bpm / 2 : 0;
   let timer: number | undefined;
   let visible = true;
@@ -16,7 +18,8 @@ export function createBeat(term: Terminal, bpm: number): Beat {
   const setVisible = (v: boolean) => {
     if (v === visible) return;
     visible = v;
-    term.options.theme = v ? crystalBlue : crystalBlueCursorOff;
+    const c = getCrystal();
+    term.options.theme = v ? c.xterm : c.cursorOff;
   };
 
   const stop = () => {
@@ -38,5 +41,10 @@ export function createBeat(term: Terminal, bpm: number): Beat {
     start();
   };
 
-  return { start, stop, kick };
+  const reset = () => {
+    visible = true;
+    if (timer !== undefined) start();
+  };
+
+  return { start, stop, kick, reset };
 }

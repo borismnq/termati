@@ -8,6 +8,9 @@ export interface Config {
   shell: string | null;
   beat_bpm: number;
   renderer: "dom" | "webgl";
+  theme: string;
+  intro: "once" | "always" | "never";
+  crt: boolean;
 }
 
 const DEFAULTS: Config = {
@@ -18,6 +21,9 @@ const DEFAULTS: Config = {
   shell: null,
   beat_bpm: 90,
   renderer: "dom",
+  theme: "crystal-blue",
+  intro: "once",
+  crt: false,
 };
 
 export async function loadConfig(): Promise<Config> {

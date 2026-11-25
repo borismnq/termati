@@ -5,7 +5,9 @@ import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { loadConfig } from "./config";
-import { crystalBlue } from "./theme";
+import { applyCrystal, resolveCrystal, themes } from "./themes";
+import { createMenu, isMenuShortcut } from "./menu";
+import { playIntro } from "./intro";
 import { createBeat } from "./beat";
 import { PtySession, type PtyExit } from "./pty";
 
@@ -42,8 +44,11 @@ async function boot(): Promise<void> {
     cursorBlink: false,
     scrollback: 2000,
     macOptionIsMeta: true,
-    theme: crystalBlue,
   });
+
+  let crystalId = resolveCrystal(config.theme);
+  let crt = config.crt;
+  panel.classList.toggle("crt-on", crt);
 
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -52,11 +57,40 @@ async function boot(): Promise<void> {
   fit.fit();
 
   const session = new PtySession(term);
-  const beat = createBeat(term, config.beat_bpm);
+  const beat = createBeat(term, config.beat_bpm, () => themes[crystalId]);
+  const setCrystal = (id: string) => {
+    crystalId = resolveCrystal(id);
+    applyCrystal(panel, themes[crystalId], term);
+    beat.reset();
+  };
+  setCrystal(crystalId);
+
+  let introActive = false;
+  const menu = createMenu({
+    panel,
+    getCrystalId: () => crystalId,
+    setCrystal,
+    getCrt: () => crt,
+    setCrt: (on) => {
+      crt = on;
+      panel.classList.toggle("crt-on", on);
+    },
+    onClose: () => term.focus(),
+  });
 
   let lastEsc = 0;
   term.attachCustomKeyEventHandler((e) => {
+    if (introActive) return false;
+    if (menu.isOpen) {
+      menu.handleKey(e);
+      return false;
+    }
     if (e.type !== "keydown") return true;
+    if (isMenuShortcut(e)) {
+      e.preventDefault();
+      menu.toggle();
+      return false;
+    }
     beat.kick();
     if (e.key === "Escape" && !e.repeat) {
       if (e.timeStamp - lastEsc < DOUBLE_ESC_MS) {
@@ -69,7 +103,9 @@ async function boot(): Promise<void> {
     return true;
   });
 
-  term.onData((data) => session.write(data));
+  term.onData((data) => {
+    if (!introActive && !menu.isOpen) session.write(data);
+  });
 
   let resizeTimer: number | undefined;
   const scheduleFit = () => {
@@ -86,7 +122,13 @@ async function boot(): Promise<void> {
   };
   new ResizeObserver(scheduleFit).observe(container);
 
+  let shown = false;
+  let onFirstShown: () => void = () => {};
+  const firstShown = new Promise<void>((resolve) => (onFirstShown = resolve));
+
   const show = () => {
+    shown = true;
+    onFirstShown();
     panel.classList.remove("is-shown");
     void panel.offsetWidth;
     panel.classList.add("is-shown");
@@ -98,6 +140,7 @@ async function boot(): Promise<void> {
     listen("termati://shown", show),
     listen("termati://hidden", () => {
       panel.classList.remove("is-shown");
+      menu.cancel();
       beat.stop();
     }),
     listen<PtyExit>("termati://pty-exit", ({ payload }) => {
@@ -110,8 +153,25 @@ async function boot(): Promise<void> {
   await session.spawn();
 
   if (document.hasFocus()) {
+    shown = true;
     term.focus();
     beat.start();
+  }
+
+  const shouldPlayIntro = await invoke<boolean>("intro_should_play").catch(() => false);
+  if (!shouldPlayIntro) return;
+  if (!shown) await firstShown;
+
+  introActive = true;
+  try {
+    const { bg, surface, accent, cyan, ice, fg, muted } = themes[crystalId].palette;
+    await playIntro(panel, { bg, surface, accent, cyan, ice, fg, muted });
+    await invoke("mark_intro_seen").catch(() => undefined);
+  } catch (err) {
+    console.warn("intro failed", err);
+  } finally {
+    introActive = false;
+    term.focus();
   }
 }
 

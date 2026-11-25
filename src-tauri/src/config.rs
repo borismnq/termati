@@ -14,7 +14,7 @@ beat_bpm = 90            # cursor blink tempo, 0 disables blinking
 renderer = "dom"         # "dom" (lighter on RAM) or "webgl" (faster for heavy output, ~130MB more RAM)
 theme = "crystal-blue"   # crystal-blue | midnight-moogle | boom-bap | matrix (any [a-z0-9-]{1,32})
 intro = "once"           # "once" (first launch only) | "always" | "never"
-intro_style = "awakening" # awakening (A) | boot (B) | beat (C) — which intro animation to play
+intro_style = "boot"     # awakening (A) | boot (B) | beat (C) — which intro animation to play
 crt = false              # scanline overlay
 "#;
 
@@ -46,7 +46,7 @@ impl Default for Config {
             renderer: "dom".into(),
             theme: "crystal-blue".into(),
             intro: "once".into(),
-            intro_style: "awakening".into(),
+            intro_style: "boot".into(),
             crt: false,
         }
     }
@@ -543,10 +543,7 @@ mod tests {
             parse("intro_style = \"beat-opening\"").intro_style,
             "beat-opening"
         );
-        assert_eq!(
-            parse("intro_style = \"unknown\"").intro_style,
-            "awakening"
-        );
+        assert_eq!(parse("intro_style = \"unknown\"").intro_style, "boot");
     }
 
     #[test]

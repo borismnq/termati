@@ -31,10 +31,10 @@ Config (also in `config.toml`, clamped/validated like the rest):
 ```toml
 theme = "crystal-blue"   # crystal-blue | midnight-moogle | boom-bap | matrix (any [a-z0-9-]{1,32}; UI falls back to crystal-blue if unknown)
 intro = "once"           # "once" (first launch only) | "always" | "never"
-intro_style = "awakening" # awakening (A) | boot (B) | beat (C); aliases a/b/c also ok
+intro_style = "boot"     # awakening (A) | boot (B, default) | beat (C); aliases a/b/c also ok
 crt = false              # scanline overlay
 ```
-`Config` gains `theme: String`, `intro: String` ("once"|"always"|"never", invalid -> "once"), `intro_style: String` (awakening|boot|beat or a|b|c, invalid -> "awakening"), `crt: bool`. TS `Config` mirrors them. For testing all intros, set `intro = "always"` and switch `intro_style`, then restart the app.
+`Config` gains `theme: String`, `intro: String` ("once"|"always"|"never", invalid -> "once"), `intro_style: String` (awakening|boot|beat or a|b|c, invalid -> "boot"), `crt: bool`. TS `Config` mirrors them. For testing all intros, set `intro = "always"` and switch `intro_style`, then restart the app. Boot (B) is the default; its timeline is stretched ~22% slower than the original draft.
 
 Rust commands (all in `config.rs`, already registered in `lib.rs`):
 | Command | Args | Returns | Behaviour |

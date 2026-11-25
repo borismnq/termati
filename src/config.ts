@@ -24,7 +24,7 @@ const DEFAULTS: Config = {
   renderer: "dom",
   theme: "crystal-blue",
   intro: "once",
-  intro_style: "awakening",
+  intro_style: "boot",
   crt: false,
 };
 

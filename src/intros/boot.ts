@@ -35,8 +35,10 @@ interface DerivedColors {
 
 const BPM = 90;
 const BEAT_SEC = 60 / BPM; // 0.666667s per beat
+// Wall-clock stretch: 1 = original pace, >1 = slower. Keeps relative beat timing.
+const PACE = 1.22;
 
-// Timeline constants (seconds, locked to 90 BPM)
+// Timeline constants (script seconds, locked to 90 BPM; wall clock = these * PACE)
 const T_BOOT_END = 1.05;
 const T_TRANSITION_START = 1.05;
 const T_TRANSITION_END = 1.56;
@@ -1477,12 +1479,14 @@ export function play(root: HTMLElement, palette: IntroPalette): Promise<void> {
     const tick = () => {
       if (finished) return;
       const elapsed = Math.max(0, (performance.now() - startTime) / 1000);
-      const totalDuration = reducedMotion ? T_REDUCED_TOTAL : T_TOTAL;
+      const totalDuration = reducedMotion ? T_REDUCED_TOTAL : T_TOTAL * PACE;
       if (elapsed >= totalDuration) {
         finish();
         return;
       }
-      renderFrame(elapsed);
+      // Map wall-clock time into script time so the whole sequence runs a little slower.
+      const scriptT = reducedMotion ? elapsed : elapsed / PACE;
+      renderFrame(scriptT);
       rafId = requestAnimationFrame(tick);
     };
 

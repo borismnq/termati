@@ -28,13 +28,13 @@ const ALIASES: Record<string, IntroStyle> = {
 };
 
 export function resolveIntroStyle(raw: string | null | undefined): IntroStyle {
-  return ALIASES[(raw ?? "").trim().toLowerCase()] ?? "awakening";
+  return ALIASES[(raw ?? "").trim().toLowerCase()] ?? "boot";
 }
 
 export function playIntro(
   root: HTMLElement,
   palette: IntroPalette,
-  style: string = "awakening",
+  style: string = "boot",
 ): Promise<void> {
   switch (resolveIntroStyle(style)) {
     case "boot":

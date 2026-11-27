@@ -31,7 +31,9 @@ Do not edit files you do not own. If you need a change in a shared file (for exa
 - Cursor blinks on the beat (`beat_bpm` in config, default 90 - boom bap).
 - Default Save Point: `hotkey = "F12"`, `intro = "always"`, `intro_style = "boot"` (Boot Sequence, holds on Start until Enter).
 - Crystals menu: `Cmd+Shift+C`. Themes: crystal-blue, midnight-moogle, boom-bap, matrix. Optional CRT scanlines.
-- Themed vocabulary for future features: processes = Bestiary, ports = Gates, AI = Summon, themes = Crystals, config = Save Point.
+- Summon (AI): `Cmd+Shift+S`. Providers: Ollama (default) or Gemini (Keychain). One smart prompt (answer / explain output / run shell).
+- Spellbook (palette): `Cmd+K` — actions, Scrolls (workflows), shell history. Music mode: opt-in beat bed (`music_mode` in Save Point).
+- Themed vocabulary: processes = Bestiary, ports = Gates, AI = Summon, themes = Crystals, config = Save Point, palette = Spellbook, workflows = Scrolls.
 
 ## Conventions
 - Rust: `cargo fmt`, no `unwrap()` on user/IO data in commands - return `Result<_, String>`.

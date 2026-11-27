@@ -10,13 +10,18 @@ export interface Beat {
   reset(): void;
 }
 
-export function createBeat(term: Terminal, bpm: number, getCrystal: () => Crystal): Beat {
+export function createBeat(
+  bpm: number,
+  getCrystal: () => Crystal,
+  getTerm: () => Terminal | null,
+): Beat {
   const halfBeat = bpm > 0 ? 60000 / bpm / 2 : 0;
   let timer: number | undefined;
   let visible = true;
 
   const setVisible = (v: boolean) => {
-    if (v === visible) return;
+    const term = getTerm();
+    if (!term) return;
     visible = v;
     const c = getCrystal();
     term.options.theme = v ? c.xterm : c.cursorOff;
@@ -27,7 +32,9 @@ export function createBeat(term: Terminal, bpm: number, getCrystal: () => Crysta
       clearInterval(timer);
       timer = undefined;
     }
-    setVisible(true);
+    visible = true;
+    const term = getTerm();
+    if (term) term.options.theme = getCrystal().xterm;
   };
 
   const start = () => {
@@ -44,6 +51,10 @@ export function createBeat(term: Terminal, bpm: number, getCrystal: () => Crysta
   const reset = () => {
     visible = true;
     if (timer !== undefined) start();
+    else {
+      const term = getTerm();
+      if (term) term.options.theme = getCrystal().xterm;
+    }
   };
 
   return { start, stop, kick, reset };

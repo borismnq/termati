@@ -3,32 +3,42 @@ import "./style.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
 import { loadConfig } from "./config";
 import { applyCrystal, resolveCrystal, themes } from "./themes";
 import { createMenu, isMenuShortcut } from "./menu";
 import { playIntro } from "./intro";
 import { createBeat } from "./beat";
-import { PtySession, type PtyExit } from "./pty";
+import { Workspace } from "./workspace";
+import { createHud } from "./hud";
+import { createBestiary, isBestiaryShortcut } from "./bestiary-panel";
+import { createGates, isGatesShortcut } from "./gates-panel";
+import { createSummon, isSummonShortcut } from "./summon-panel";
+import {
+  createSpellbook,
+  isSpellbookShortcut,
+} from "./spellbook-panel";
+import { createMusicBed } from "./music";
+import type { PtyExit } from "./pty";
+import type { Terminal } from "@xterm/xterm";
 
 const DOUBLE_ESC_MS = 300;
-const RESIZE_DEBOUNCE_MS = 30;
 
-async function loadWebgl(term: Terminal): Promise<void> {
-  try {
-    const { WebglAddon } = await import("@xterm/addon-webgl");
-    const webgl = new WebglAddon();
-    webgl.onContextLoss(() => webgl.dispose());
-    term.loadAddon(webgl);
-  } catch (err) {
-    console.warn("WebGL unavailable, using the DOM renderer", err);
+function bufferText(term: Terminal, maxLines = 80): string {
+  const buf = term.buffer.active;
+  const end = buf.baseY + buf.cursorY;
+  const start = Math.max(0, end - maxLines + 1);
+  const lines: string[] = [];
+  for (let y = start; y <= end; y++) {
+    const line = buf.getLine(y);
+    if (line) lines.push(line.translateToString(true));
   }
+  return lines.join("\n").trimEnd();
 }
 
 async function boot(): Promise<void> {
   const panel = document.getElementById("panel")!;
-  const container = document.getElementById("terminal")!;
+  const tabBar = document.getElementById("tab-bar")!;
+  const stage = document.getElementById("workspace")!;
 
   const [config] = await Promise.all([
     loadConfig(),
@@ -36,37 +46,80 @@ async function boot(): Promise<void> {
   ]);
   panel.style.setProperty("--opacity", String(config.opacity));
 
-  const term = new Terminal({
-    fontFamily: '"Departure Mono", monospace',
-    fontSize: config.font_size,
-    lineHeight: 1.15,
-    allowTransparency: true,
-    cursorStyle: "block",
-    cursorBlink: false,
-    scrollback: 2000,
-    macOptionIsMeta: true,
-  });
-
   let crystalId = resolveCrystal(config.theme);
   let crt = config.crt;
+  let musicOn = config.music_mode;
   panel.classList.toggle("crt-on", crt);
 
-  const fit = new FitAddon();
-  term.loadAddon(fit);
-  term.open(container);
-  if (config.renderer === "webgl") void loadWebgl(term);
-  fit.fit();
-
-  const session = new PtySession(term);
-  const beat = createBeat(term, config.beat_bpm, () => themes[crystalId]);
-  const setCrystal = (id: string) => {
-    crystalId = resolveCrystal(id);
-    applyCrystal(panel, themes[crystalId], term);
-    beat.reset();
-  };
-  setCrystal(crystalId);
+  const hud = createHud();
+  panel.appendChild(hud.el);
 
   let introActive = false;
+  let workspace!: Workspace;
+  let hudRunning = false;
+  let music!: ReturnType<typeof createMusicBed>;
+  let spellbook!: ReturnType<typeof createSpellbook>;
+
+  const beat = createBeat(
+    config.beat_bpm,
+    () => themes[crystalId],
+    () => workspace?.focusedPane?.term ?? null,
+  );
+  music = createMusicBed(config.beat_bpm);
+  music.setEnabled(musicOn);
+
+  const pidOfFocus = async () => (await workspace.focusedPane?.pid()) ?? null;
+
+  const startHud = () => {
+    if (hudRunning) return;
+    hudRunning = true;
+    hud.start(pidOfFocus, () => {
+      void workspace.refreshTabTitles();
+    });
+  };
+
+  const stopHud = () => {
+    hudRunning = false;
+    hud.stop();
+  };
+
+  workspace = new Workspace({
+    tabBar,
+    stage,
+    fontSize: config.font_size,
+    renderer: config.renderer === "webgl" ? "webgl" : "dom",
+    onFocusChange: () => {
+      beat.reset();
+      attachPaneKeys();
+      if (hudRunning) hud.refresh();
+    },
+    onDataKey: () => beat.kick(),
+    onLayout: () => workspace.fitAll(),
+  });
+
+  const setCrystal = (id: string) => {
+    crystalId = resolveCrystal(id);
+    applyCrystal(panel, themes[crystalId], workspace.focusedPane?.term ?? null);
+    workspace.applyTheme(themes[crystalId]);
+    beat.reset();
+  };
+  applyCrystal(panel, themes[crystalId], null);
+
+  let switchingOverlay = false;
+
+  const focusShell = () => {
+    // Defer so a just-hidden panel releases document.activeElement first.
+    requestAnimationFrame(() => {
+      workspace.focusedPane?.focus();
+    });
+  };
+
+  const resumeAfterOverlay = () => {
+    if (switchingOverlay) return;
+    if (!overlayOpen()) startHud();
+    focusShell();
+  };
+
   const menu = createMenu({
     panel,
     getCrystalId: () => crystalId,
@@ -76,52 +129,296 @@ async function boot(): Promise<void> {
       crt = on;
       panel.classList.toggle("crt-on", on);
     },
-    onClose: () => term.focus(),
+    onClose: resumeAfterOverlay,
   });
 
+  const bestiary = createBestiary(panel, resumeAfterOverlay);
+  const gates = createGates(panel, resumeAfterOverlay);
+  const runInShell = (cmd: string) => {
+    const pane = workspace.focusedPane;
+    if (!pane) return;
+    const line = cmd.endsWith("\n") ? cmd : `${cmd}\n`;
+    pane.session.write(line);
+    spellbook?.remember(cmd.replace(/\n+$/, ""));
+  };
+
+  const summon = createSummon(panel, {
+    getContext: () => {
+      const term = workspace.focusedPane?.term;
+      return term ? bufferText(term) : "";
+    },
+    pasteCommand: (cmd) => {
+      const pane = workspace.focusedPane;
+      if (!pane) return;
+      pane.session.write(cmd);
+      summon.close();
+      focusShell();
+    },
+    runCommand: (cmd) => {
+      runInShell(cmd);
+      summon.close();
+      focusShell();
+    },
+    onClose: resumeAfterOverlay,
+  });
+
+  spellbook = createSpellbook({
+    panel,
+    runInShell: (cmd) => {
+      runInShell(cmd);
+      focusShell();
+    },
+    runScroll: (commands) => {
+      for (const c of commands) runInShell(c);
+      focusShell();
+    },
+    getMusicOn: () => musicOn,
+    setMusicOn: (on) => {
+      musicOn = on;
+      music.setEnabled(on);
+      void invoke("set_music_mode", { enabled: on }).catch((err) =>
+        console.warn("set_music_mode failed", err),
+      );
+      if (on && shown) music.start();
+      else music.stop();
+    },
+    actions: {
+      newTab: () => void workspace.newTab().then(() => attachPaneKeys()),
+      closePane: () => workspace.closeFocused(),
+      splitRow: () =>
+        void workspace.split("row").then(() => attachPaneKeys()),
+      splitCol: () =>
+        void workspace.split("col").then(() => attachPaneKeys()),
+      crystals: () => openOverlay("menu"),
+      bestiary: () => openOverlay("bestiary"),
+      gates: () => openOverlay("gates"),
+      summon: () => openOverlay("summon"),
+      hide: () => void invoke("hide_window"),
+    },
+    onClose: resumeAfterOverlay,
+  });
+
+  const overlayOpen = () =>
+    menu.isOpen ||
+    bestiary.isOpen ||
+    gates.isOpen ||
+    summon.isOpen ||
+    spellbook.isOpen ||
+    introActive;
+
+  const openOverlay = (
+    kind: "menu" | "bestiary" | "gates" | "summon" | "spellbook",
+  ) => {
+    switchingOverlay = true;
+    stopHud();
+    if (kind !== "menu" && menu.isOpen) menu.cancel();
+    if (kind !== "bestiary" && bestiary.isOpen) bestiary.close();
+    if (kind !== "gates" && gates.isOpen) gates.close();
+    if (kind !== "summon" && summon.isOpen) summon.close();
+    if (kind !== "spellbook" && spellbook.isOpen) spellbook.close();
+    if (kind === "menu") menu.toggle();
+    else if (kind === "bestiary") bestiary.toggle();
+    else if (kind === "gates") gates.toggle();
+    else if (kind === "summon") summon.toggle();
+    else spellbook.toggle();
+    switchingOverlay = false;
+    // Closing via shortcut skips resumeAfterOverlay (switchingOverlay was set),
+    // so restore HUD + terminal focus here when nothing is left open.
+    if (!overlayOpen()) {
+      startHud();
+      focusShell();
+    }
+  };
+
   let lastEsc = 0;
-  term.attachCustomKeyEventHandler((e) => {
-    if (introActive) return false;
+
+  const attachPaneKeys = () => {
+    const pane = workspace.focusedPane;
+    if (!pane) return;
+    pane.term.attachCustomKeyEventHandler((e) => {
+      if (overlayOpen()) return false;
+      if (e.type !== "keydown") return true;
+      const meta = e.metaKey || e.ctrlKey;
+      if (
+        meta &&
+        (e.key === "t" ||
+          e.key === "T" ||
+          e.key === "w" ||
+          e.key === "W" ||
+          e.key === "d" ||
+          e.key === "D" ||
+          e.key === "Tab" ||
+          e.key === "[" ||
+          e.key === "]" ||
+          (e.key >= "1" && e.key <= "9"))
+      ) {
+        return false;
+      }
+      if (
+        isMenuShortcut(e) ||
+        isBestiaryShortcut(e) ||
+        isGatesShortcut(e) ||
+        isSummonShortcut(e) ||
+        isSpellbookShortcut(e)
+      ) {
+        return false;
+      }
+      if (meta && (e.key === "k" || e.key === "K") && !e.shiftKey) {
+        return false;
+      }
+      if (e.key === "Escape" && e.timeStamp - lastEsc < DOUBLE_ESC_MS) {
+        return false;
+      }
+      return true;
+    });
+  };
+
+  const onGlobalKey = (e: KeyboardEvent) => {
+    if (introActive) {
+      e.preventDefault();
+      return;
+    }
+
+    // Panel toggles work even while that panel (or another) is open.
+    if (e.type === "keydown") {
+      if (isMenuShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay("menu");
+        return;
+      }
+      if (isBestiaryShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay("bestiary");
+        return;
+      }
+      if (isGatesShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay("gates");
+        return;
+      }
+      if (isSummonShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay("summon");
+        return;
+      }
+      if (isSpellbookShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay("spellbook");
+        return;
+      }
+    }
+
     if (menu.isOpen) {
       menu.handleKey(e);
-      return false;
-    }
-    if (e.type !== "keydown") return true;
-    if (isMenuShortcut(e)) {
       e.preventDefault();
-      menu.toggle();
-      return false;
+      e.stopPropagation();
+      return;
     }
+    if (spellbook.isOpen) {
+      const consumed = spellbook.handleKey(e);
+      if (consumed) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (spellbook.inputFocused) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (bestiary.isOpen) {
+      const consumed = bestiary.handleKey(e);
+      if (consumed) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // Search field is focused: let the key reach the input (do not stopPropagation
+      // in the capture phase or the <input> never sees it).
+      if (bestiary.filterFocused) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (gates.isOpen) {
+      if (gates.handleKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+    if (summon.isOpen) {
+      const consumed = summon.handleKey(e);
+      if (consumed) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (summon.inputFocused) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.type !== "keydown") return;
+
+    const meta = e.metaKey || e.ctrlKey;
+
+    if (meta && !e.altKey) {
+      if (e.key === "t" || e.key === "T") {
+        e.preventDefault();
+        void workspace.newTab().then(() => attachPaneKeys());
+        return;
+      }
+      if (e.key === "w" || e.key === "W") {
+        e.preventDefault();
+        workspace.closeFocused();
+        return;
+      }
+      if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        // Cmd+D = side-by-side (row); Cmd+Shift+D = stacked (col)
+        void workspace.split(e.shiftKey ? "col" : "row").then(() => attachPaneKeys());
+        return;
+      }
+      if (e.key === "[" || e.code === "BracketLeft") {
+        e.preventDefault();
+        workspace.focusNeighbor(-1);
+        return;
+      }
+      if (e.key === "]" || e.code === "BracketRight") {
+        e.preventDefault();
+        workspace.focusNeighbor(1);
+        return;
+      }
+      if (e.key >= "1" && e.key <= "9") {
+        e.preventDefault();
+        workspace.focusTab(Number(e.key) - 1);
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        workspace.nextTab(e.shiftKey ? -1 : 1);
+        return;
+      }
+    }
+
     beat.kick();
     if (e.key === "Escape" && !e.repeat) {
       if (e.timeStamp - lastEsc < DOUBLE_ESC_MS) {
         lastEsc = 0;
         void invoke("hide_window");
-        return false;
+      } else {
+        lastEsc = e.timeStamp;
       }
-      lastEsc = e.timeStamp;
     }
-    return true;
-  });
-
-  term.onData((data) => {
-    if (!introActive && !menu.isOpen) session.write(data);
-  });
-
-  let resizeTimer: number | undefined;
-  const scheduleFit = () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => {
-      requestAnimationFrame(() => {
-        const { cols, rows } = term;
-        fit.fit();
-        if (term.cols !== cols || term.rows !== rows) {
-          void session.resize(term.cols, term.rows);
-        }
-      });
-    }, RESIZE_DEBOUNCE_MS);
   };
-  new ResizeObserver(scheduleFit).observe(container);
+
+  window.addEventListener("keydown", onGlobalKey, true);
 
   let shown = false;
   let onFirstShown: () => void = () => {};
@@ -131,50 +428,67 @@ async function boot(): Promise<void> {
   const show = () => {
     shown = true;
     onFirstShown();
-    panel.classList.remove("is-shown");
-    void panel.offsetWidth;
+    // Panel starts at translateY(-100%); adding is-shown slides it down without a flash.
     panel.classList.add("is-shown");
-    term.focus();
+    attachPaneKeys();
     beat.start();
+    // Keep Summon / Bestiary / Gates as they were; only focus the shell when none are open.
+    if (!overlayOpen()) {
+      workspace.focusedPane?.focus();
+      startHud();
+    }
+    if (musicOn) music.start();
+    // Fit after the slide so xterm resize doesn't fight the transform.
+    window.setTimeout(() => workspace.fitAll(), 130);
   };
 
   await Promise.all([
     listen("termati://shown", show),
     listen("termati://hidden", () => {
       panel.classList.remove("is-shown");
+      // Crystals menu is ephemeral; Spellbook too. Summon / Bestiary / Gates stay.
       menu.cancel();
+      if (spellbook.isOpen) spellbook.close();
       beat.stop();
+      music.stop();
+      stopHud();
       introAbort?.abort();
     }),
     listen<PtyExit>("termati://pty-exit", ({ payload }) => {
-      if (payload.id !== session.currentId) return;
-      term.write("\r\n\x1b[2;38;2;91;107;153m[ the party has fallen... respawning ]\x1b[0m\r\n");
-      void session.spawn();
+      const pane = workspace.paneBySessionId(payload.id);
+      if (!pane) return;
+      pane.term.write(
+        "\r\n\x1b[2;38;2;91;107;153m[ the party has fallen... respawning ]\x1b[0m\r\n",
+      );
+      void pane.spawn();
     }),
   ]);
 
-  // First launch / --show can emit termati://shown before the webview has subscribed.
-  // Ask Rust to re-emit if already visible, and also sync from the live window API.
   await invoke("frontend_ready").catch(() => undefined);
   if (!shown && (await getCurrentWindow().isVisible().catch(() => false))) {
     show();
   }
 
-  await session.spawn();
+  await workspace.newTab();
+  attachPaneKeys();
+  workspace.applyTheme(themes[crystalId]);
 
-  const shouldPlayIntro = await invoke<boolean>("intro_should_play").catch(() => false);
+  const shouldPlayIntro = await invoke<boolean>("intro_should_play").catch(
+    () => false,
+  );
   if (!shouldPlayIntro) {
     if (document.hasFocus() || shown) {
-      term.focus();
+      workspace.focusedPane?.focus();
       beat.start();
+      startHud();
     }
     return;
   }
 
-  // Wait for show (event or the visibility catch-up above).
   if (!shown) await firstShown;
 
   introActive = true;
+  stopHud();
   introAbort = new AbortController();
   try {
     const { bg, surface, accent, cyan, ice, fg, muted } = themes[crystalId].palette;
@@ -192,7 +506,9 @@ async function boot(): Promise<void> {
   } finally {
     introAbort = null;
     introActive = false;
-    term.focus();
+    workspace.focusedPane?.focus();
+    attachPaneKeys();
+    if (shown) startHud();
   }
 }
 

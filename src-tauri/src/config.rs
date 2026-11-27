@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 const DEFAULT_FILE: &str = r#"# Termati - Save Point
 hotkey = "F12"           # any accelerator accepted by tauri-plugin-global-shortcut, e.g. "F12", "Cmd+Shift+T"
 height_percent = 45      # 20..=100, percent of the screen height
-font_size = 15           # 8..=40
+font_size = 16           # 8..=40
 opacity = 0.96           # 0.3..=1.0, background opacity
 # shell = "/bin/zsh"     # optional, defaults to $SHELL then /bin/zsh
 beat_bpm = 90            # cursor blink tempo, 0 disables blinking
@@ -16,6 +16,9 @@ theme = "crystal-blue"   # crystal-blue | midnight-moogle | boom-bap | matrix (a
 intro = "always"         # "once" (first launch only) | "always" | "never"
 intro_style = "boot"     # awakening (A) | boot (B) | beat (C) — which intro animation to play
 crt = false              # scanline overlay
+summon_provider = "ollama"   # ollama | gemini
+summon_model = "gemma2:2b"   # ollama tag, or free Gemini Flash id e.g. gemini-3.8-flash
+music_mode = false           # opt-in boom-bap bed under the cursor beat (off when hidden)
 "#;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,6 +35,9 @@ pub struct Config {
     pub intro: String,
     pub intro_style: String,
     pub crt: bool,
+    pub summon_provider: String,
+    pub summon_model: String,
+    pub music_mode: bool,
 }
 
 impl Default for Config {
@@ -39,7 +45,7 @@ impl Default for Config {
         Self {
             hotkey: "F12".into(),
             height_percent: 45,
-            font_size: 15,
+            font_size: 16,
             opacity: 0.96,
             shell: None,
             beat_bpm: 90,
@@ -48,6 +54,9 @@ impl Default for Config {
             intro: "always".into(),
             intro_style: "boot".into(),
             crt: false,
+            summon_provider: "ollama".into(),
+            summon_model: "gemma2:2b".into(),
+            music_mode: false,
         }
     }
 }
@@ -124,6 +133,12 @@ pub fn set_theme(name: String) -> Result<(), String> {
 pub fn set_crt(enabled: bool) -> Result<(), String> {
     let path = config_path().ok_or("could not resolve $HOME")?;
     set_line_at(&path, "crt", if enabled { "true" } else { "false" })
+}
+
+#[tauri::command]
+pub fn set_music_mode(enabled: bool) -> Result<(), String> {
+    let path = config_path().ok_or("could not resolve $HOME")?;
+    set_line_at(&path, "music_mode", if enabled { "true" } else { "false" })
 }
 
 /// Byte range of the value inside a `key = value # comment` line body (no line terminator),
@@ -224,7 +239,7 @@ fn set_line_at(path: &Path, key: &str, literal: &str) -> Result<(), String> {
 
 pub struct ConfigState(pub Config);
 
-fn config_dir() -> Option<PathBuf> {
+pub fn config_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|home| home.join(".config").join("termati"))
 }
 
@@ -324,7 +339,28 @@ pub fn parse(text: &str) -> Config {
     if let Some(v) = table.get("crt").and_then(toml::Value::as_bool) {
         cfg.crt = v;
     }
+    if let Some(v @ ("ollama" | "gemini")) =
+        table.get("summon_provider").and_then(toml::Value::as_str)
+    {
+        cfg.summon_provider = v.to_string();
+    }
+    if let Some(v) = table.get("summon_model").and_then(toml::Value::as_str) {
+        let v = v.trim();
+        if !v.is_empty() && v.len() <= 64 {
+            cfg.summon_model = v.to_string();
+        }
+    }
+    if let Some(v) = table.get("music_mode").and_then(toml::Value::as_bool) {
+        cfg.music_mode = v;
+    }
     cfg
+}
+
+/// Persist Summon provider/model. Updates the on-disk Save Point only.
+pub fn set_summon_lines(provider: &str, model: &str) -> Result<(), String> {
+    let path = config_path().ok_or("could not resolve $HOME")?;
+    set_line_at(&path, "summon_provider", &format!("\"{provider}\""))?;
+    set_line_at(&path, "summon_model", &format!("\"{model}\""))
 }
 
 #[tauri::command]
@@ -351,6 +387,9 @@ mod tests {
         assert_eq!(cfg.intro, def.intro);
         assert_eq!(cfg.intro_style, def.intro_style);
         assert_eq!(cfg.crt, def.crt);
+        assert_eq!(cfg.summon_provider, def.summon_provider);
+        assert_eq!(cfg.summon_model, def.summon_model);
+        assert_eq!(cfg.music_mode, def.music_mode);
     }
 
     #[test]

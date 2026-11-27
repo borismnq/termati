@@ -20,6 +20,7 @@ struct Session {
     master: Box<dyn MasterPty + Send>,
     writer: Writer,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    pid: Option<u32>,
 }
 
 #[derive(Default)]
@@ -159,6 +160,7 @@ pub fn pty_spawn(
         .take_writer()
         .map_err(|e| format!("pty writer: {e}"))?;
     let killer = child.clone_killer();
+    let pid = child.process_id();
 
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     state
@@ -171,6 +173,7 @@ pub fn pty_spawn(
                 master: pair.master,
                 writer: Arc::new(Mutex::new(writer)),
                 killer,
+                pid,
             },
         );
 
@@ -234,6 +237,11 @@ pub fn pty_kill(state: State<'_, PtyState>, id: u32) -> Result<(), String> {
         .killer
         .kill()
         .map_err(|e| format!("pty kill failed: {e}"))
+}
+
+#[tauri::command]
+pub fn pty_pid(state: State<'_, PtyState>, id: u32) -> Result<Option<u32>, String> {
+    state.with_session(id, |s| Ok(s.pid))
 }
 
 #[cfg(test)]

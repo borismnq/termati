@@ -1,5 +1,25 @@
+# Dependencies & build
 node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
+
+# Tooling / OS
 .DS_Store
+*.log
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Env & secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+
+# Local agent / editor scratch
+.cursor/
+*.tmp

@@ -233,7 +233,11 @@ const CSS_VARS: [string, keyof CrystalPalette][] = [
   ["--glow", "glow"],
 ];
 
-export function applyCrystal(panel: HTMLElement, c: Crystal, term: Terminal): void {
+export function applyCrystal(
+  panel: HTMLElement,
+  c: Crystal,
+  term: Terminal | null,
+): void {
   for (const [prop, key] of CSS_VARS) panel.style.setProperty(prop, c.palette[key]);
-  term.options.theme = c.xterm;
+  if (term) term.options.theme = c.xterm;
 }

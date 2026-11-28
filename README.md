@@ -30,7 +30,28 @@ npm install
 npm run tauri -- dev
 ```
 
+## Install (prebuilt)
+
+Requires a published [GitHub Release](https://github.com/borismnq/termati/releases):
+
+```bash
+gh release download -R borismnq/termati -p 'Termati-macos-*.zip' --clobber
+unzip Termati-macos-*.zip
+xattr -dr com.apple.quarantine Termati.app
+# then drag Termati.app to /Applications
+```
+
+Or with curl (pin a tag, e.g. `v0.1.0`):
+
+```bash
+curl -fsSL -L -o Termati-macos.zip \
+  "https://github.com/borismnq/termati/releases/download/v0.1.0/Termati-macos-v0.1.0.zip"
+unzip Termati-macos.zip
+```
+
 ## Release build
+
+Local only:
 
 ```bash
 export CARGO_TARGET_DIR="$PWD/src-tauri/target"
@@ -39,6 +60,14 @@ npm run tauri -- build
 ```
 
 App bundle: `src-tauri/target/release/bundle/macos/Termati.app`
+
+Publish a GitHub Release (build → zip → upload):
+
+```bash
+./scripts/release.sh          # uses version from package.json → v0.1.0
+./scripts/release.sh v0.2.0   # explicit tag
+./scripts/release.sh --skip-build  # reuse existing .app
+```
 
 ## Save Point
 

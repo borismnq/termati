@@ -5,6 +5,7 @@ use tauri::{
     WindowEvent,
 };
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -18,7 +19,7 @@ const MENU_QUIT: &str = "quit";
 const SHOW_BLUR_GRACE: Duration = Duration::from_millis(250);
 
 pub struct WindowPrefs {
-    pub height_percent: u8,
+    pub height_percent: AtomicU8,
     shown_at: Mutex<Option<Instant>>,
 }
 
@@ -40,7 +41,7 @@ pub fn setup(app: &mut App, cfg: &Config) -> tauri::Result<()> {
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
     app.manage(WindowPrefs {
-        height_percent: cfg.height_percent,
+        height_percent: AtomicU8::new(cfg.height_percent.clamp(20, 100)),
         shown_at: Mutex::new(None),
     });
 
@@ -97,6 +98,31 @@ pub fn toggle(app: &AppHandle) {
     }
 }
 
+/// Update the dropdown height at runtime and resize immediately when visible.
+pub fn set_height(app: &AppHandle, height_percent: u8) {
+    let pct = height_percent.clamp(20, 100);
+    if let Some(prefs) = app.try_state::<WindowPrefs>() {
+        prefs.height_percent.store(pct, Ordering::Relaxed);
+    }
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(false) {
+        return;
+    }
+    if let Some(monitor) =
+        monitor_under_cursor(app).or_else(|| window.current_monitor().ok().flatten())
+    {
+        let size = monitor.size();
+        let height = size.height * pct as u32 / 100;
+        let _ = window.set_size(PhysicalSize::new(size.width, height));
+        let _ = window.set_position(PhysicalPosition::new(
+            monitor.position().x,
+            monitor.position().y,
+        ));
+    }
+}
+
 #[tauri::command]
 pub fn hide_window(app: AppHandle) {
     hide(&app);
@@ -120,7 +146,7 @@ fn show(app: &AppHandle, window: &WebviewWindow) {
     {
         let height_percent = app
             .try_state::<WindowPrefs>()
-            .map_or(45, |p| p.height_percent)
+            .map_or(45, |p| p.height_percent.load(Ordering::Relaxed))
             .clamp(20, 100) as u32;
         let pos = monitor.position();
         let size = monitor.size();

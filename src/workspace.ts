@@ -44,6 +44,8 @@ export class Workspace {
   activeIndex = 0;
   private readonly tabBar: HTMLElement;
   private readonly stage: HTMLElement;
+  private fontSize: number;
+  private renderer: "dom" | "webgl";
 
   constructor(
     private readonly host: {
@@ -58,6 +60,8 @@ export class Workspace {
   ) {
     this.tabBar = host.tabBar;
     this.stage = host.stage;
+    this.fontSize = host.fontSize;
+    this.renderer = host.renderer;
   }
 
   get active(): Tab | undefined {
@@ -88,8 +92,8 @@ export class Workspace {
 
   private createPane(): TerminalPane {
     return new TerminalPane({
-      fontSize: this.host.fontSize,
-      renderer: this.host.renderer,
+      fontSize: this.fontSize,
+      renderer: this.renderer,
       onFocus: (pane) => this.focusPane(pane),
       onDataKey: () => this.host.onDataKey?.(),
       onTitle: (pane) => this.applyPaneTitle(pane),
@@ -254,6 +258,19 @@ export class Workspace {
     for (const tab of this.tabs) {
       for (const p of this.collectPanes(tab.root)) p.applyTheme(crystal);
     }
+  }
+
+  setFontSize(size: number): void {
+    this.fontSize = size;
+    for (const tab of this.tabs) {
+      for (const p of this.collectPanes(tab.root)) p.setFontSize(size);
+    }
+    this.fitAll();
+  }
+
+  setRenderer(renderer: "dom" | "webgl"): void {
+    // WebGL cannot be removed from a live pane; new tabs pick this up.
+    this.renderer = renderer;
   }
 
   fitAll(): void {

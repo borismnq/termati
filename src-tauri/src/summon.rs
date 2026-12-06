@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
-use crate::config::{self, Config};
+use crate::config::{self, Config, ConfigState};
 
 const KEYCHAIN_SERVICE: &str = "termati";
 const KEYCHAIN_ACCOUNT: &str = "gemini";
@@ -62,6 +62,21 @@ pub struct SummonState {
     tokens_out: Mutex<u64>,
     /// Cached Gemini API key so we don't block on `security` every request.
     cached_key: Mutex<Option<String>>,
+}
+
+/// Sync provider/model from a saved Save Point without touching Keychain state.
+pub fn apply_config(state: &SummonState, cfg: &Config) {
+    let model = if cfg.summon_provider == "gemini" {
+        normalize_gemini_model(&cfg.summon_model)
+    } else {
+        cfg.summon_model.clone()
+    };
+    if let Ok(mut provider) = state.provider.lock() {
+        *provider = cfg.summon_provider.clone();
+    }
+    if let Ok(mut current) = state.model.lock() {
+        *current = model;
+    }
 }
 
 impl SummonState {
@@ -673,6 +688,7 @@ pub fn summon_status(state: State<'_, SummonState>) -> Result<SummonStatus, Stri
 #[tauri::command]
 pub fn summon_set_provider(
     state: State<'_, SummonState>,
+    config: State<'_, ConfigState>,
     provider: String,
     model: Option<String>,
 ) -> Result<SummonStatus, String> {
@@ -699,8 +715,12 @@ pub fn summon_set_provider(
         return Err("model name too long".into());
     }
     config::set_summon_lines(&provider, &model)?;
-    *state.provider.lock().map_err(|_| "summon state poisoned")? = provider;
-    *state.model.lock().map_err(|_| "summon state poisoned")? = model;
+    *state.provider.lock().map_err(|_| "summon state poisoned")? = provider.clone();
+    *state.model.lock().map_err(|_| "summon state poisoned")? = model.clone();
+    if let Ok(mut cfg) = config.0.lock() {
+        cfg.summon_provider = provider;
+        cfg.summon_model = model;
+    }
     status_inner(&state)
 }
 

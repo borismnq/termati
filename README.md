@@ -49,6 +49,7 @@ Built with **Tauri 2** + **Rust** + vanilla TypeScript and `@xterm/xterm`. Tuned
 | **Gates** | Listening ports at a glance. `Cmd+G` |
 | **Summon** | In-terminal AI: answer, explain output, or run shell. Ollama locally, or Gemini via Keychain. `Cmd+Shift+S` |
 | **Spellbook** | Command palette: actions, Scrolls (workflows), shell history. `Cmd+K` |
+| **Save Point** | In-app settings for every config field: window, terminal, appearance, hotkey, Summon. `Cmd+,` |
 | **Beat & music** | Cursor blinks on the beat (`beat_bpm`, default 90). Optional boom-bap bed when `music_mode` is on. |
 | **Intros** | Boot Sequence (default), Awakening, or Beat — `once` / `always` / `never`. |
 
@@ -108,6 +109,7 @@ App bundle: `src-tauri/target/release/bundle/macos/Termati.app`
 | `Cmd+D` | Split side by side |
 | `Cmd+Shift+D` | Split stacked |
 | `Cmd+K` | Spellbook (palette) |
+| `Cmd+,` | Save Point (settings) |
 | `Cmd+Shift+C` | Crystals (themes + CRT) |
 | `Cmd+B` | Bestiary (processes) |
 | `Cmd+G` | Gates (ports) |
@@ -117,7 +119,7 @@ App bundle: `src-tauri/target/release/bundle/macos/Termati.app`
 
 ## Configuration
 
-Save Point lives at `~/.config/termati/config.toml` (created with defaults on first launch):
+Save Point lives at `~/.config/termati/config.toml` (created with defaults on first launch). Edit it in-app with `Cmd+,` — the file stays the source of truth and comments are preserved:
 
 ```toml
 # Termati - Save Point

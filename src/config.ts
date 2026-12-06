@@ -42,3 +42,8 @@ export async function loadConfig(): Promise<Config> {
     return DEFAULTS;
   }
 }
+
+/** Validate, persist, and live-apply the whole Save Point. Returns the saved config. */
+export async function saveConfig(config: Config): Promise<Config> {
+  return { ...DEFAULTS, ...(await invoke<Config>("save_config", { config })) };
+}

@@ -1,8 +1,10 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
 
 const DEFAULT_FILE: &str = r#"# Termati - Save Point
 hotkey = "F12"           # any accelerator accepted by tauri-plugin-global-shortcut, e.g. "F12", "Cmd+Shift+T"
@@ -90,7 +92,7 @@ pub fn intro_pending(cfg: &Config) -> bool {
 
 #[tauri::command]
 pub fn intro_should_play(state: tauri::State<'_, ConfigState>) -> bool {
-    intro_pending(&state.0)
+    intro_pending(&state.read())
 }
 
 fn mark_intro_seen_at(marker: &Path) -> Result<(), String> {
@@ -119,26 +121,38 @@ fn valid_theme(name: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn set_theme(name: String) -> Result<(), String> {
+pub fn set_theme(name: String, state: tauri::State<'_, ConfigState>) -> Result<(), String> {
     if !valid_theme(&name) {
         return Err(format!(
             "invalid theme name {name:?}, expected [a-z0-9-]{{1,32}}"
         ));
     }
     let path = config_path().ok_or("could not resolve $HOME")?;
-    set_line_at(&path, "theme", &format!("\"{name}\""))
+    set_line_at(&path, "theme", &format!("\"{name}\""))?;
+    if let Ok(mut cfg) = state.0.lock() {
+        cfg.theme = name;
+    }
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_crt(enabled: bool) -> Result<(), String> {
+pub fn set_crt(enabled: bool, state: tauri::State<'_, ConfigState>) -> Result<(), String> {
     let path = config_path().ok_or("could not resolve $HOME")?;
-    set_line_at(&path, "crt", if enabled { "true" } else { "false" })
+    set_line_at(&path, "crt", if enabled { "true" } else { "false" })?;
+    if let Ok(mut cfg) = state.0.lock() {
+        cfg.crt = enabled;
+    }
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_music_mode(enabled: bool) -> Result<(), String> {
+pub fn set_music_mode(enabled: bool, state: tauri::State<'_, ConfigState>) -> Result<(), String> {
     let path = config_path().ok_or("could not resolve $HOME")?;
-    set_line_at(&path, "music_mode", if enabled { "true" } else { "false" })
+    set_line_at(&path, "music_mode", if enabled { "true" } else { "false" })?;
+    if let Ok(mut cfg) = state.0.lock() {
+        cfg.music_mode = enabled;
+    }
+    Ok(())
 }
 
 /// Byte range of the value inside a `key = value # comment` line body (no line terminator),
@@ -237,7 +251,20 @@ fn set_line_at(path: &Path, key: &str, literal: &str) -> Result<(), String> {
     write_atomic(path, &replace_or_append(&text, key, literal))
 }
 
-pub struct ConfigState(pub Config);
+pub struct ConfigState(pub Mutex<Config>);
+
+impl ConfigState {
+    pub fn new(cfg: Config) -> Self {
+        Self(Mutex::new(cfg))
+    }
+
+    pub fn read(&self) -> Config {
+        self.0
+            .lock()
+            .map(|cfg| cfg.clone())
+            .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+    }
+}
 
 pub fn config_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|home| home.join(".config").join("termati"))
@@ -365,7 +392,128 @@ pub fn set_summon_lines(provider: &str, model: &str) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_config(state: tauri::State<'_, ConfigState>) -> Config {
-    state.0.clone()
+    state.read()
+}
+
+/// Clamp and validate a config coming from the settings UI. Unknown values fall
+/// back to defaults so a bad field can never produce an unusable Save Point.
+fn sanitize(mut cfg: Config) -> Config {
+    let def = Config::default();
+    cfg.hotkey = cfg.hotkey.trim().to_string();
+    if cfg.hotkey.is_empty() {
+        cfg.hotkey = def.hotkey;
+    }
+    cfg.height_percent = cfg.height_percent.clamp(20, 100);
+    cfg.font_size = cfg.font_size.clamp(8, 40);
+    if !cfg.opacity.is_finite() {
+        cfg.opacity = def.opacity;
+    }
+    cfg.opacity = cfg.opacity.clamp(0.3, 1.0);
+    cfg.shell = cfg
+        .shell
+        .map(|shell| shell.trim().to_string())
+        .filter(|shell| !shell.is_empty());
+    if cfg.renderer != "dom" && cfg.renderer != "webgl" {
+        cfg.renderer = def.renderer;
+    }
+    if !valid_theme(&cfg.theme) {
+        cfg.theme = def.theme;
+    }
+    if !matches!(cfg.intro.as_str(), "once" | "always" | "never") {
+        cfg.intro = def.intro;
+    }
+    if !valid_intro_style(&cfg.intro_style) {
+        cfg.intro_style = def.intro_style;
+    }
+    if cfg.summon_provider != "ollama" && cfg.summon_provider != "gemini" {
+        cfg.summon_provider = def.summon_provider;
+    }
+    let model = cfg.summon_model.trim();
+    cfg.summon_model = if model.is_empty() || model.len() > 64 {
+        def.summon_model
+    } else {
+        model.to_string()
+    };
+    cfg
+}
+
+fn toml_string(value: &str) -> String {
+    toml::Value::String(value.to_string()).to_string()
+}
+
+/// Rewrites every managed line in one atomic write, keeping existing comments.
+fn write_all_at(path: &Path, cfg: &Config) -> Result<(), String> {
+    let mut text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if let Some(dir) = path.parent() {
+                fs::create_dir_all(dir)
+                    .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            }
+            DEFAULT_FILE.to_string()
+        }
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+
+    let shell = cfg
+        .shell
+        .as_deref()
+        .map(toml_string)
+        .unwrap_or_else(|| "\"\"".to_string());
+    let lines: [(&str, String); 14] = [
+        ("hotkey", toml_string(&cfg.hotkey)),
+        ("height_percent", cfg.height_percent.to_string()),
+        ("font_size", cfg.font_size.to_string()),
+        ("opacity", format!("{:.2}", cfg.opacity)),
+        ("shell", shell),
+        ("beat_bpm", cfg.beat_bpm.to_string()),
+        ("renderer", toml_string(&cfg.renderer)),
+        ("theme", toml_string(&cfg.theme)),
+        ("intro", toml_string(&cfg.intro)),
+        ("intro_style", toml_string(&cfg.intro_style)),
+        ("crt", cfg.crt.to_string()),
+        ("summon_provider", toml_string(&cfg.summon_provider)),
+        ("summon_model", toml_string(&cfg.summon_model)),
+        ("music_mode", cfg.music_mode.to_string()),
+    ];
+    // Leave the commented `# shell = ...` template alone unless the user set or
+    // cleared an active shell line.
+    let write_shell =
+        cfg.shell.is_some() || text.lines().any(|line| value_span(line, "shell").is_some());
+    for (key, literal) in lines {
+        if key == "shell" && !write_shell {
+            continue;
+        }
+        text = replace_or_append(&text, key, &literal);
+    }
+    write_atomic(path, &text)
+}
+
+/// Persist the whole Save Point, update the in-memory config, and live-apply
+/// everything the Rust side owns (global hotkey, dropdown height, Summon).
+#[tauri::command]
+pub fn save_config(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ConfigState>,
+    config: Config,
+) -> Result<Config, String> {
+    let cfg = sanitize(config);
+    if !crate::hotkey::is_valid(&cfg.hotkey) {
+        return Err(format!(
+            "invalid hotkey {:?} — try F12 or Cmd+Shift+T",
+            cfg.hotkey
+        ));
+    }
+    let path = config_path().ok_or("could not resolve $HOME")?;
+    write_all_at(&path, &cfg)?;
+    if let Ok(mut current) = state.0.lock() {
+        *current = cfg.clone();
+    }
+    crate::hotkey::reregister(&app, &cfg.hotkey);
+    crate::window::set_height(&app, cfg.height_percent);
+    let summon = app.state::<crate::summon::SummonState>();
+    crate::summon::apply_config(&summon, &cfg);
+    Ok(cfg)
 }
 
 #[cfg(test)]
@@ -600,7 +748,7 @@ mod tests {
     #[test]
     fn invalid_field_falls_back() {
         let cfg = parse("font_size = \"big\"\nheight_percent = 10\nopacity = 2");
-        assert_eq!(cfg.font_size, 15);
+        assert_eq!(cfg.font_size, 16);
         assert_eq!(cfg.height_percent, 20);
         assert_eq!(cfg.opacity, 1.0);
     }
@@ -609,5 +757,110 @@ mod tests {
     fn broken_toml_uses_defaults() {
         let cfg = parse("this is = = not toml");
         assert_eq!(cfg.height_percent, 45);
+    }
+
+    #[test]
+    fn sanitize_clamps_and_falls_back() {
+        let cfg = sanitize(Config {
+            hotkey: "  ".into(),
+            height_percent: 255,
+            font_size: 2,
+            opacity: f32::NAN,
+            shell: Some("  ".into()),
+            renderer: "vulkan".into(),
+            theme: "Bad Theme".into(),
+            intro: "sometimes".into(),
+            intro_style: "unknown".into(),
+            summon_provider: "openai".into(),
+            summon_model: "  ".into(),
+            ..Config::default()
+        });
+        assert_eq!(cfg.hotkey, "F12");
+        assert_eq!(cfg.height_percent, 100);
+        assert_eq!(cfg.font_size, 8);
+        assert_eq!(cfg.opacity, 0.96);
+        assert_eq!(cfg.shell, None);
+        assert_eq!(cfg.renderer, "dom");
+        assert_eq!(cfg.theme, "crystal-blue");
+        assert_eq!(cfg.intro, "always");
+        assert_eq!(cfg.intro_style, "boot");
+        assert_eq!(cfg.summon_provider, "ollama");
+        assert_eq!(cfg.summon_model, "gemma2:2b");
+    }
+
+    #[test]
+    fn write_all_roundtrips_and_keeps_comments() {
+        let dir = temp_dir("write-all");
+        let path = dir.join("config.toml");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            &path,
+            "# mine\nheight_percent = 45   # tall\nsummon_provider = \"ollama\"\n",
+        )
+        .unwrap();
+        let cfg = Config {
+            hotkey: "Cmd+Shift+T".into(),
+            height_percent: 70,
+            font_size: 18,
+            opacity: 0.5,
+            shell: Some("/bin/bash".into()),
+            beat_bpm: 120,
+            renderer: "webgl".into(),
+            theme: "matrix".into(),
+            intro: "never".into(),
+            intro_style: "beat".into(),
+            crt: true,
+            summon_provider: "gemini".into(),
+            summon_model: "gemini-2.5-flash".into(),
+            music_mode: true,
+        };
+        write_all_at(&path, &cfg).unwrap();
+
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# mine\n"));
+        assert!(text.contains("height_percent = 70"));
+        assert!(text.contains("# tall"));
+        let got = parse(&text);
+        assert_eq!(got.hotkey, "Cmd+Shift+T");
+        assert_eq!(got.height_percent, 70);
+        assert_eq!(got.font_size, 18);
+        assert_eq!(got.opacity, 0.5);
+        assert_eq!(got.shell.as_deref(), Some("/bin/bash"));
+        assert_eq!(got.beat_bpm, 120);
+        assert_eq!(got.renderer, "webgl");
+        assert_eq!(got.theme, "matrix");
+        assert_eq!(got.intro, "never");
+        assert_eq!(got.intro_style, "beat");
+        assert!(got.crt);
+        assert_eq!(got.summon_provider, "gemini");
+        assert_eq!(got.summon_model, "gemini-2.5-flash");
+        assert!(got.music_mode);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_all_creates_missing_file_from_defaults() {
+        let dir = temp_dir("write-all-create");
+        let path = dir.join("nested").join("config.toml");
+        write_all_at(&path, &Config::default()).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# Termati"));
+        assert!(text.contains("# shell ="));
+        assert!(!text.lines().any(|line| line.starts_with("shell =")));
+        assert_eq!(parse(&text).height_percent, 45);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_all_can_clear_an_active_shell() {
+        let dir = temp_dir("write-all-shell");
+        let path = dir.join("config.toml");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&path, "shell = \"/bin/bash\"\n").unwrap();
+        write_all_at(&path, &Config::default()).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.lines().any(|line| line.starts_with("shell = \"\"")));
+        assert_eq!(parse(&text).shell, None);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

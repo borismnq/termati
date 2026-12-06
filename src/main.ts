@@ -17,6 +17,7 @@ import {
   createSpellbook,
   isSpellbookShortcut,
 } from "./spellbook-panel";
+import { createSettings, isSettingsShortcut } from "./settings-panel";
 import { createMusicBed } from "./music";
 import type { PtyExit } from "./pty";
 import type { Terminal } from "@xterm/xterm";
@@ -40,7 +41,7 @@ async function boot(): Promise<void> {
   const tabBar = document.getElementById("tab-bar")!;
   const stage = document.getElementById("workspace")!;
 
-  const [config] = await Promise.all([
+  let [config] = await Promise.all([
     loadConfig(),
     document.fonts.load('15px "Departure Mono"').catch(() => []),
   ]);
@@ -99,6 +100,7 @@ async function boot(): Promise<void> {
 
   const setCrystal = (id: string) => {
     crystalId = resolveCrystal(id);
+    config.theme = id;
     applyCrystal(panel, themes[crystalId], workspace.focusedPane?.term ?? null);
     workspace.applyTheme(themes[crystalId]);
     beat.reset();
@@ -127,6 +129,7 @@ async function boot(): Promise<void> {
     getCrt: () => crt,
     setCrt: (on) => {
       crt = on;
+      config.crt = on;
       panel.classList.toggle("crt-on", on);
     },
     onClose: resumeAfterOverlay,
@@ -159,6 +162,10 @@ async function boot(): Promise<void> {
       summon.close();
       focusShell();
     },
+    onProviderChange: (provider, model) => {
+      config.summon_provider = provider;
+      config.summon_model = model;
+    },
     onClose: resumeAfterOverlay,
   });
 
@@ -175,6 +182,7 @@ async function boot(): Promise<void> {
     getMusicOn: () => musicOn,
     setMusicOn: (on) => {
       musicOn = on;
+      config.music_mode = on;
       music.setEnabled(on);
       void invoke("set_music_mode", { enabled: on }).catch((err) =>
         console.warn("set_music_mode failed", err),
@@ -193,7 +201,42 @@ async function boot(): Promise<void> {
       bestiary: () => openOverlay("bestiary"),
       gates: () => openOverlay("gates"),
       summon: () => openOverlay("summon"),
+      settings: () => openOverlay("settings"),
       hide: () => void invoke("hide_window"),
+    },
+    onClose: resumeAfterOverlay,
+  });
+
+  const settings = createSettings({
+    panel,
+    getConfig: () => config,
+    apply: (next) => {
+      const prev = config;
+      config = next;
+      if (next.opacity !== prev.opacity) {
+        panel.style.setProperty("--opacity", String(next.opacity));
+      }
+      if (next.font_size !== prev.font_size) {
+        workspace.setFontSize(next.font_size);
+      }
+      if (next.renderer !== prev.renderer) {
+        workspace.setRenderer(next.renderer);
+      }
+      if (next.theme !== prev.theme) setCrystal(next.theme);
+      if (next.crt !== prev.crt) {
+        crt = next.crt;
+        panel.classList.toggle("crt-on", crt);
+      }
+      if (next.beat_bpm !== prev.beat_bpm) {
+        beat.setBpm(next.beat_bpm);
+        music.setBpm(next.beat_bpm);
+      }
+      if (next.music_mode !== prev.music_mode) {
+        musicOn = next.music_mode;
+        music.setEnabled(musicOn);
+        if (musicOn && shown) music.start();
+        else music.stop();
+      }
     },
     onClose: resumeAfterOverlay,
   });
@@ -204,10 +247,11 @@ async function boot(): Promise<void> {
     gates.isOpen ||
     summon.isOpen ||
     spellbook.isOpen ||
+    settings.isOpen ||
     introActive;
 
   const openOverlay = (
-    kind: "menu" | "bestiary" | "gates" | "summon" | "spellbook",
+    kind: "menu" | "bestiary" | "gates" | "summon" | "spellbook" | "settings",
   ) => {
     switchingOverlay = true;
     stopHud();
@@ -216,11 +260,13 @@ async function boot(): Promise<void> {
     if (kind !== "gates" && gates.isOpen) gates.close();
     if (kind !== "summon" && summon.isOpen) summon.close();
     if (kind !== "spellbook" && spellbook.isOpen) spellbook.close();
+    if (kind !== "settings" && settings.isOpen) settings.cancel();
     if (kind === "menu") menu.toggle();
     else if (kind === "bestiary") bestiary.toggle();
     else if (kind === "gates") gates.toggle();
     else if (kind === "summon") summon.toggle();
-    else spellbook.toggle();
+    else if (kind === "spellbook") spellbook.toggle();
+    else settings.toggle();
     switchingOverlay = false;
     // Closing via shortcut skips resumeAfterOverlay (switchingOverlay was set),
     // so restore HUD + terminal focus here when nothing is left open.
@@ -229,6 +275,10 @@ async function boot(): Promise<void> {
       focusShell();
     }
   };
+
+  document
+    .getElementById("settings-btn")
+    ?.addEventListener("click", () => openOverlay("settings"));
 
   let lastEsc = 0;
 
@@ -259,7 +309,8 @@ async function boot(): Promise<void> {
         isBestiaryShortcut(e) ||
         isGatesShortcut(e) ||
         isSummonShortcut(e) ||
-        isSpellbookShortcut(e)
+        isSpellbookShortcut(e) ||
+        isSettingsShortcut(e)
       ) {
         return false;
       }
@@ -311,6 +362,12 @@ async function boot(): Promise<void> {
         openOverlay("spellbook");
         return;
       }
+      if (isSettingsShortcut(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay("settings");
+        return;
+      }
     }
 
     if (menu.isOpen) {
@@ -360,6 +417,19 @@ async function boot(): Promise<void> {
         return;
       }
       if (summon.inputFocused) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (settings.isOpen) {
+      const consumed = settings.handleKey(e);
+      if (consumed) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // Form controls need raw keys; swallow anything aimed at the shell.
+      if (settings.inputFocused) return;
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -449,6 +519,7 @@ async function boot(): Promise<void> {
       // Crystals menu is ephemeral; Spellbook too. Summon / Bestiary / Gates stay.
       menu.cancel();
       if (spellbook.isOpen) spellbook.close();
+      if (settings.isOpen) settings.cancel();
       beat.stop();
       music.stop();
       stopHud();

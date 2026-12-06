@@ -114,6 +114,11 @@ export class TerminalPane {
     this.term.options.theme = crystal.xterm;
   }
 
+  setFontSize(size: number): void {
+    this.term.options.fontSize = size;
+    this.fitAndResize();
+  }
+
   async pid(): Promise<number | null> {
     const id = this.session.currentId;
     if (id === null) return null;

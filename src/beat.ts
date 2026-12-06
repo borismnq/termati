@@ -8,6 +8,8 @@ export interface Beat {
   kick(): void;
   /** Call after swapping the active crystal's theme onto the terminal: cursor is visible again. */
   reset(): void;
+  /** Change tempo at runtime (0 disables blinking). */
+  setBpm(bpm: number): void;
 }
 
 export function createBeat(
@@ -15,7 +17,7 @@ export function createBeat(
   getCrystal: () => Crystal,
   getTerm: () => Terminal | null,
 ): Beat {
-  const halfBeat = bpm > 0 ? 60000 / bpm / 2 : 0;
+  let halfBeat = bpm > 0 ? 60000 / bpm / 2 : 0;
   let timer: number | undefined;
   let visible = true;
 
@@ -57,5 +59,14 @@ export function createBeat(
     }
   };
 
-  return { start, stop, kick, reset };
+  const setBpm = (next: number) => {
+    halfBeat = next > 0 ? 60000 / next / 2 : 0;
+    if (halfBeat === 0) {
+      stop();
+    } else if (timer !== undefined) {
+      start();
+    }
+  };
+
+  return { start, stop, kick, reset, setBpm };
 }

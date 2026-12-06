@@ -41,6 +41,8 @@ export function createSummon(
     pasteCommand: (cmd: string) => void;
     /** Type the command and press Enter in the focused shell. */
     runCommand: (cmd: string) => void;
+    /** Keep the local Save Point copy in sync when the panel changes provider/model. */
+    onProviderChange?: (provider: string, model: string) => void;
     onClose: () => void;
   },
 ): SummonPanel {
@@ -89,6 +91,7 @@ export function createSummon(
           .then((s) => {
             status = s;
             paintStatus();
+            host.onProviderChange?.(s.provider, s.model);
           })
           .catch((err) => showOut(String(err), "error"));
       });
@@ -237,6 +240,7 @@ export function createSummon(
           .then((s) => {
             status = s;
             paintStatus();
+            host.onProviderChange?.(s.provider, s.model);
           })
           .catch((err) => showOut(String(err), "error"));
       });

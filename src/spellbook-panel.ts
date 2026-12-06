@@ -30,6 +30,7 @@ export interface SpellbookHost {
     bestiary: () => void;
     gates: () => void;
     summon: () => void;
+    settings: () => void;
     hide: () => void;
   };
   onClose: () => void;
@@ -177,6 +178,13 @@ export function createSpellbook(host: SpellbookHost): Spellbook {
         label: "Summon",
         hint: "Cmd+Shift+S",
         run: () => host.actions.summon(),
+      },
+      {
+        kind: "action",
+        id: "settings",
+        label: "Save Point",
+        hint: "Cmd+,",
+        run: () => host.actions.settings(),
       },
       {
         kind: "action",

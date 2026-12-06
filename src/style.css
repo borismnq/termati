@@ -292,6 +292,29 @@ body {
   padding-right: 110px;
 }
 
+#settings-btn {
+  flex: none;
+  margin-left: auto;
+  padding: 5px 8px;
+  border: 2px solid transparent;
+  background: linear-gradient(to bottom, #152a66, #0a1233);
+  color: var(--muted);
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  line-height: 12px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  user-select: none;
+}
+
+#settings-btn:hover,
+#settings-btn:focus-visible {
+  color: var(--ice);
+  border-color: var(--border);
+  background: linear-gradient(to bottom, var(--panel-from), var(--panel-to));
+  outline: none;
+}
+
 #tab-bar {
   display: flex;
   flex-wrap: nowrap;
@@ -792,4 +815,234 @@ body {
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
+}
+
+/* Save Point — settings */
+.settings-panel {
+  justify-content: center;
+  align-items: center;
+}
+
+.settings-window {
+  width: min(620px, 94%);
+  height: auto;
+  max-height: 92%;
+  border: 2px solid var(--border);
+  box-shadow:
+    inset 0 0 0 2px var(--bg),
+    0 0 0 2px var(--bg),
+    0 10px 36px rgba(0, 0, 0, 0.6),
+    0 0 24px var(--glow);
+}
+
+.settings-panel.is-open .settings-window {
+  animation: settings-in 90ms ease-out;
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel.is-open .settings-window {
+    animation: none;
+  }
+}
+
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 9px;
+  border-top: 1px dotted color-mix(in srgb, var(--border) 40%, transparent);
+}
+
+.settings-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-section h3 {
+  margin: 0 0 5px;
+  font-size: 9px;
+  font-weight: normal;
+  line-height: 12px;
+  letter-spacing: 1px;
+  color: var(--cyan);
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: center;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.settings-label {
+  font-size: 9px;
+  line-height: 12px;
+  letter-spacing: 1px;
+  color: var(--fg);
+}
+
+.settings-control {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.settings-hint {
+  grid-column: 2;
+  font-size: 8px;
+  line-height: 11px;
+  color: var(--muted);
+}
+
+.settings-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 2px solid var(--border);
+  background: var(--bg);
+  color: var(--ice);
+  font-family: "Departure Mono", monospace;
+  font-size: 12px;
+  line-height: 15px;
+  outline: none;
+  color-scheme: dark;
+}
+
+.settings-input:focus {
+  border-color: var(--cyan);
+}
+
+.settings-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-choice button {
+  margin: 0;
+  padding: 4px 6px;
+  border: 2px solid transparent;
+  background: linear-gradient(to bottom, #152a66, #0a1233);
+  color: var(--muted);
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.settings-choice button:hover,
+.settings-choice button:focus-visible {
+  color: var(--ice);
+  border-color: color-mix(in srgb, var(--border) 55%, transparent);
+  outline: none;
+}
+
+.settings-choice button.is-active {
+  color: var(--ice);
+  border-color: var(--border);
+  background: linear-gradient(to bottom, var(--panel-from), var(--panel-to));
+  box-shadow: inset 0 0 0 1px var(--bg);
+}
+
+.settings-range-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--cyan);
+}
+
+.settings-value {
+  flex: none;
+  width: 42px;
+  text-align: right;
+  font-family: "Departure Mono", monospace;
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+.settings-check {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+}
+
+.settings-actions button {
+  margin: 0;
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  background: linear-gradient(to bottom, #152a66, #0a1233);
+  color: var(--muted);
+  font-family: "Press Start 2P", monospace;
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.settings-actions button:hover,
+.settings-actions button:focus-visible {
+  color: var(--ice);
+  border-color: var(--border);
+  background: linear-gradient(to bottom, var(--panel-from), var(--panel-to));
+  outline: none;
+}
+
+.settings-status {
+  flex: 1;
+  text-align: right;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.5px;
+  color: var(--cyan);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-status.is-error {
+  color: #ff6b8b;
 }

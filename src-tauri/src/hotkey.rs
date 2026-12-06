@@ -14,6 +14,16 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
+pub fn is_valid(hotkey: &str) -> bool {
+    hotkey.parse::<Shortcut>().is_ok()
+}
+
+/// Swap the global shortcut at runtime (Save Point settings).
+pub fn reregister(app: &AppHandle, hotkey: &str) {
+    let _ = app.global_shortcut().unregister_all();
+    register(app, hotkey);
+}
+
 pub fn register(app: &AppHandle, hotkey: &str) {
     match try_register(app, hotkey) {
         Ok(()) => return,

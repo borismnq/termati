@@ -34,19 +34,22 @@ pub struct Config {
   summon_provider: String, summon_model: String,
   music_mode: bool,
 }
-pub struct ConfigState(pub Config);
+pub struct ConfigState(pub Mutex<Config>);
 pub fn load() -> Config;
 pub fn intro_pending(cfg: &Config) -> bool;
 #[tauri::command] fn get_config() -> Config;
+#[tauri::command] fn save_config(config: Config) -> Result<Config, String>;
 #[tauri::command] fn intro_should_play() -> bool;
 #[tauri::command] fn mark_intro_seen() -> Result<(), String>;
 #[tauri::command] fn set_theme(name: String) -> Result<(), String>;
 #[tauri::command] fn set_crt(enabled: bool) -> Result<(), String>;
+#[tauri::command] fn set_music_mode(enabled: bool) -> Result<(), String>;
 ```
 
 - `intro`: invalid -> `"always"` (current default). `once` uses marker `~/.config/termati/.intro_seen`.
 - `intro_style`: awakening|boot|beat (or a|b|c / crystal-awakening|boot-sequence|beat-opening); invalid -> `"boot"`.
-- `set_theme` / `set_crt` rewrite only that line in config.toml (create from defaults if missing). In-memory `ConfigState` is not updated.
+- `save_config` is the settings UI path: validates/clamps every field, rewrites all managed lines in one atomic write (comments kept), updates `ConfigState`, re-registers the hotkey, resizes the visible dropdown, and syncs Summon provider/model. Invalid hotkey -> `Err` and nothing is written. Returns the sanitized config.
+- `set_theme` / `set_crt` / `set_music_mode` rewrite only that line in config.toml (create from defaults if missing) and sync `ConfigState`.
 
 ## PTY - `src-tauri/src/pty.rs`
 
@@ -246,6 +249,10 @@ struct Scroll { name: String, commands: Vec<String> }
 ### Music mode
 
 Config `music_mode` (default `false`). When on and the window is shown, a quiet Web Audio boom-bap bed follows `beat_bpm`. Stop on `termati://hidden`. Toggle from Spellbook or Crystals-adjacent action; persists via `set_music_mode`.
+
+### Save Point (settings UI)
+
+`Cmd+,` or the `SAVE` chrome button opens `src/settings-panel.ts`: a centered FF-style form for every Save Point field (window, terminal, appearance, ritual, Summon). `APPLY` calls `save_config`; the returned config is live-applied in the UI (opacity, font size, theme, CRT, beat BPM, music mode) while Rust applies the hotkey, height, and Summon state. Renderer and shell changes take effect on new tabs; intro changes on next launch. `CANCEL` / `Esc` restores the last saved values.
 
 ### Deferred (not in this phase)
 

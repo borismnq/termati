@@ -130,6 +130,8 @@ pub fn pty_spawn(
 
     let shell = config
         .0
+        .lock()
+        .map_err(|_| "config state poisoned")?
         .shell
         .clone()
         .filter(|s| !s.trim().is_empty())

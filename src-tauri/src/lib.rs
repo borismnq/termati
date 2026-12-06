@@ -15,12 +15,13 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(hotkey::plugin())
-        .manage(config::ConfigState(cfg.clone()))
+        .manage(config::ConfigState::new(cfg.clone()))
         .manage(pty::PtyState::default())
         .manage(status::StatusState::default())
         .manage(summon)
         .invoke_handler(tauri::generate_handler![
             config::get_config,
+            config::save_config,
             config::intro_should_play,
             config::mark_intro_seen,
             config::set_theme,
